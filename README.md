@@ -4,6 +4,8 @@ Karaflow conecta UltraStar Deluxe con una web local para organizar sesiones de k
 
 La primera versión se probó en un Mac M1. La [guía de macOS](release/macos/LEEME.md) explica cómo iniciar una sesión. El [ADR-001](docs/decisions/ADR-001-control-local.md) documenta la integración con USDX y la [ficha del hito 2](docs/milestones/02-servicio-web-local.md) recoge las pruebas de red local.
 
+La primera publicación de referencia es [Karaflow 0.2.1](https://github.com/cdoblas-eng/karaflow/releases/tag/v0.2.1). La [ficha de la versión](docs/releases/0.2.1.md) explica cómo generar el paquete localmente en un Mac con Apple Silicon.
+
 ## Construcción y pruebas
 
 Los scripts usan una copia aislada de la revisión de USDX indicada en el [aviso de licencias](LICENCIAS.md). El empaquetado para Mac necesita las [dependencias de compilación](docs/research/00-baseline.md) instaladas.
