@@ -205,12 +205,18 @@ def run(binary, address):
             with web(binary, profile, address) as host:
                 before = status()
                 assert before['screen'] == 'lobby' and before['queue'] == []
+                def lobby_snapshot():
+                    path = profile / 'lobby.json'
+                    return json.loads(path.read_text()) if path.exists() else {}
+
+                wait_until(lobby_snapshot, lambda snapshot: snapshot.get('queueEmpty') is True)
                 guest, invite = before['inviteUrl'].split('/#')
                 token = call(guest, '/api/join', {'invite': invite})[1]['token']
                 assert call(host, '/api/autoplay', {'enabled': True})[0] == 200
                 existing_starts = len(wire.starts)
                 order = {'instance': before['instance'], 'requestId': 'late-request', 'songId': 'v2'}
                 new_turn = call(guest, '/api/queue', order, token)[1]['turn']['id']
+                wait_until(lobby_snapshot, lambda snapshot: snapshot.get('queueEmpty') is False)
                 countdown = wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
                 assert countdown['queue'][0]['id'] == new_turn and countdown['active'] is None
                 assert len(wire.starts) == existing_starts

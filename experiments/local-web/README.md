@@ -10,6 +10,8 @@ Durante una partida, el panel del anfitrión permite **Saltar y continuar** o **
 
 A partir de `0.3.3-dev`, con el avance automático activado, una petición que llega a la sala con la cola vacía inicia la cuenta atrás de diez segundos. También se admite una petición durante los marcadores de un turno finalizado o saltado, con la cuenta atrás a partir de la llegada a la sala. Si el turno anterior se canceló, el anfitrión puede reanudar la cola desde el panel.
 
+Desde la `0.3.4-dev`, la sala vacía reproduce fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción y muestra el título y el artista. Usa el punto de preescucha de la canción si existe y la mitad del tramo reproducible en los demás casos. Axum publica `queueEmpty` en la proyección de la sala. USDX usa ese valor para detener la música de fondo en cuanto entra una petición, con independencia del avance automático.
+
 El anfitrión envía `POST /api/run/stop` con `instance`, `runId` y la acción `skip` o `cancel`. El adaptador valida la partida en el hilo del motor y conserva la primera causa de cierre. Axum espera el cierre de esa misma partida antes de programar cualquier avance. Reenviar la orden para una partida que ya cerró con esa causa confirma el cierre.
 
 Para arrancar Axum contra un perfil aislado que ya esté activo:

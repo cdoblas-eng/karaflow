@@ -46,6 +46,7 @@ class LobbyPublisher:
             'until': int(time.time()) + 6,
             'idleRun': idle_run,
             'online': state is not None,
+            'queueEmpty': not room.queue,
             'qr': self.image.name if self.image else '',
             'rows': [{key: turn.song.get(key, '')[:240] for key in ('title', 'artist', 'variant')}
                      for turn in upcoming],

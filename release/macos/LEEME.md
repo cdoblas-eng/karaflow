@@ -1,9 +1,9 @@
-# Karaflow 0.3.3-dev · Mac con Apple Silicon
+# Karaflow 0.3.4-dev · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
 3. En USDX entra en **Sing**, confirma los dos jugadores y pulsa **M** en el selector. Elige **Sala de espera** o **Mostrar QR de invitación**. Escanea el QR con el móvil en la misma Wi‑Fi.
-4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala con música de fondo durante unos diez segundos antes del siguiente turno.
+4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala. Si hay un siguiente turno programado, se muestra la cuenta atrás de diez segundos.
 5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio. Ctrl+C en la terminal cierra la sesión.
 
 El catálogo predeterminado es `~/Music/UltraStar Deluxe`. El lanzador prepara una copia para la sesión y utiliza un perfil aparte. Las peticiones se guardan en memoria durante esa sesión. Al iniciar otra sesión se crea un QR nuevo y la cola empieza vacía. La reproducción usa la salida de audio que esté configurada en macOS.
@@ -13,6 +13,8 @@ Karaflow admite una sesión por usuario de macOS. Si vuelves a abrir el lanzador
 Durante una partida, **Saltar y continuar** abre la sala después de los marcadores y, si hay una canción en espera, empieza ese turno tras diez segundos. La sala muestra los segundos y una barra de progreso. **Cancelar** cierra la partida y deja las peticiones en espera. La preferencia de avance automático se conserva para los siguientes turnos.
 
 Con el avance automático activado, si la sala queda esperando peticiones, la primera canción nueva inicia la cuenta atrás de diez segundos. Al cancelar una partida, reanuda la cola desde el panel.
+
+Con la sala abierta y la cola vacía, USDX encadena fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo se detiene al recibir una petición.
 
 En la vista de invitados, **¿No encuentras tu canción? Sugiérela** permite enviar un título y un artista para la biblioteca. En el panel del Mac, abre **Revisar sugerencias** para ver cuántas veces se pidió cada tema y marcarlo como pendiente, para incorporar o descartado. Pulsa **Actualizar** si el panel ya estaba abierto. El registro sigue disponible al reiniciar y se guarda en `~/Library/Application Support/Karaflow/suggestions.sqlite3`. La clasificación sirve para planificar incorporaciones a la biblioteca.
 

@@ -18,19 +18,18 @@ procedure StopLobbyMusic;
 
 implementation
 
-uses Classes, SysUtils, DateUtils, fpjson, jsonparser, SDL2, UDisplay, UGraphic,
+uses Classes, SysUtils, DateUtils, Math, fpjson, jsonparser, SDL2, UDisplay, UGraphic,
   UMusic, UNote, UPath, URenderer, USong, USongs, UText, UUnicodeUtils;
 
 type
   TScreenLocalLobby = class(TMenu)
   private
-    InviteOnly, PlayMusic: boolean;
+    InviteOnly: boolean;
     QrTexture: TTexture;
     LoadedName: UTF8String;
     procedure SyncQr;
   public
     destructor Destroy; override;
-    procedure OnShowFinish; override;
     procedure OnHide; override;
     function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
     function Draw: boolean; override;
@@ -40,13 +39,17 @@ type
     Title, Detail: UTF8String;
   end;
 
+const
+  LobbyClipSeconds = 15.0;
+  LobbyVolume = 0.55;
+
 var
   ScreenLocalLobby: TScreenLocalLobby;
-  DirectoryName, QrName: UTF8String;
+  DirectoryName, QrName, MusicTitle, MusicArtist, LastMusicPath: UTF8String;
   Rows: array[0..4] of TLobbyRow;
   RowCount, Countdown: integer;
-  Deadline, NextPoll, MusicUntil: QWord;
-  Online, MusicPlaying: boolean;
+  Deadline, NextPoll, MusicUntil, RetryMusicAt: QWord;
+  Online, QueueEmpty, MusicPlaying: boolean;
 
 function SafeImage(const Name: UTF8String): boolean;
 var I: integer;
@@ -76,6 +79,7 @@ begin
   if NowTick < NextPoll then Exit;
   NextPoll := NowTick + 500;
   Online := false;
+  QueueEmpty := false;
   Countdown := -1;
   RowCount := 0;
   QrName := '';
@@ -111,6 +115,7 @@ begin
       RowCount := List.Count;
       Countdown := Obj.Get('countdown', -1);
       Online := Obj.Get('online', false);
+      QueueEmpty := Obj.Get('queueEmpty', RowCount = 0);
       Name := Obj.Get('qr', '');
       if SafeImage(Name) then QrName := Name;
     except
@@ -148,7 +153,6 @@ procedure ShowLobby(InviteOnly: boolean);
 begin
   if not LobbyEnabled then Exit;
   ScreenLocalLobby.InviteOnly := InviteOnly;
-  ScreenLocalLobby.PlayMusic := false;
   Display.FadeTo(@ScreenLocalLobby);
 end;
 
@@ -157,30 +161,80 @@ begin
   if not MusicPlaying then Exit;
   MusicPlaying := false;
   AudioPlayback.Stop;
-  AudioPlayback.SetVolume(1.0);
+  AudioPlayback.Close;
+  MusicTitle := '';
+  MusicArtist := '';
+end;
+
+function PlayLobbyClip(Song: TSong; const FileName: IPath): boolean;
+var AudioLength, TrackStart, TrackEnd, PreviewStart, ClipStart, ClipLength: real;
+begin
+  Result := false;
+  if not FileName.IsFile or not AudioPlayback.Open(FileName, nil) then Exit;
+  AudioLength := AudioPlayback.Length;
+  if (AudioLength <= 0) or IsNan(AudioLength) or IsInfinite(AudioLength) then
+  begin
+    AudioPlayback.Close;
+    Exit;
+  end;
+
+  Song.GetPreviewRange(AudioLength, PreviewStart, TrackEnd);
+  TrackStart := EnsureRange(Song.Start, 0.0, AudioLength);
+  if TrackStart >= TrackEnd then TrackStart := 0;
+  if (Song.PreviewStart > 0) and (PreviewStart = Song.PreviewStart) then
+    ClipStart := PreviewStart
+  else
+    ClipStart := (TrackStart + TrackEnd) / 2;
+  ClipStart := Min(ClipStart, Max(TrackStart, TrackEnd - LobbyClipSeconds));
+  ClipLength := Min(LobbyClipSeconds, TrackEnd - ClipStart);
+
+  AudioPlayback.Position := ClipStart;
+  AudioPlayback.SetVolume(LobbyVolume);
+  AudioPlayback.Play;
+  MusicTitle := Song.Title;
+  MusicArtist := Song.Artist;
+  LastMusicPath := FileName.ToUTF8;
+  MusicPlaying := true;
+  MusicUntil := GetTickCount64 + Round(ClipLength * 1000);
+  Result := true;
 end;
 
 procedure StartLobbyMusic;
 var
   I, First: integer;
-  Song: TSong;
+  Song, Previous: TSong;
   FileName: IPath;
 begin
   if (Songs = nil) or (Songs.SongList.Count = 0) then Exit;
   First := Random(Songs.SongList.Count);
+  Previous := nil;
   for I := 0 to Songs.SongList.Count - 1 do
   begin
     Song := TSong(Songs.SongList[(First + I) mod Songs.SongList.Count]);
-    if (Song = CurrentSong) and (I < Songs.SongList.Count - 1) then Continue;
     if not Song.Audio.IsSet then Continue;
     FileName := Song.Path.Append(Song.Audio);
-    if not FileName.IsFile then Continue;
-    if not AudioPlayback.Open(FileName, nil) then Continue;
-    AudioPlayback.SetVolume(0.20);
-    AudioPlayback.Play;
-    MusicPlaying := true;
-    MusicUntil := GetTickCount64 + 10000;
+    if FileName.ToUTF8 = LastMusicPath then Previous := Song
+    else if PlayLobbyClip(Song, FileName) then Exit;
+  end;
+  if Assigned(Previous) then PlayLobbyClip(Previous, Previous.Path.Append(Previous.Audio));
+end;
+
+procedure UpdateLobbyMusic;
+var NowTick: QWord;
+begin
+  if not InLobby or Assigned(Display.NextScreen) or not Online or not QueueEmpty then
+  begin
+    StopLobbyMusic;
+    RetryMusicAt := 0;
     Exit;
+  end;
+  NowTick := GetTickCount64;
+  if MusicPlaying and ((NowTick >= MusicUntil) or AudioPlayback.Finished) then
+    StopLobbyMusic;
+  if not MusicPlaying and (NowTick >= RetryMusicAt) then
+  begin
+    StartLobbyMusic;
+    if not MusicPlaying then RetryMusicAt := GetTickCount64 + 5000;
   end;
 end;
 
@@ -196,15 +250,8 @@ begin
   if Online and (GetTickCount64 >= Deadline) then
   begin
     ShowLobby(false);
-    ScreenLocalLobby.PlayMusic := true;
     Deadline := 0;
   end;
-end;
-
-procedure TScreenLocalLobby.OnShowFinish;
-begin
-  inherited;
-  if PlayMusic then StartLobbyMusic;
 end;
 
 procedure TScreenLocalLobby.OnHide;
@@ -271,8 +318,7 @@ function TScreenLocalLobby.Draw: boolean;
 var I, Y, QrSize, QrX, QrY, Seconds: integer;
 begin
   Poll;
-  if MusicPlaying and ((GetTickCount64 >= MusicUntil) or AudioPlayback.Finished or not Online) then
-    StopLobbyMusic;
+  UpdateLobbyMusic;
   SyncQr;
   // This screen has no themed background to clear the previous screen's buffers.
   Renderer.SetClearColor(0.055, 0.085, 0.12, 1);
@@ -320,6 +366,18 @@ begin
   end
   else
     LabelText(QrX, QrY + 28, 265, 19, 'Invitación no disponible', 0.72, 0.82, 0.91);
+  if MusicPlaying then
+  begin
+    if InviteOnly then
+      LabelText(44, 516, 710, 19, MusicTitle + UTF8String(' · ') + MusicArtist, 0.49, 0.92, 0.76)
+    else
+    begin
+      Renderer.DrawQuad(44, 243, 0, 412, 100, 0.095, 0.20, 0.20, 1);
+      LabelText(60, 253, 380, 15, 'SONANDO EN LA SALA', 0.49, 0.92, 0.76);
+      LabelText(60, 277, 380, 25, MusicTitle, 1, 1, 1);
+      LabelText(60, 310, 380, 18, MusicArtist, 0.72, 0.82, 0.91);
+    end;
+  end;
   if Online and (Countdown >= 0) then
   begin
     if InviteOnly then Y := 511 else Y := 74;

@@ -523,7 +523,8 @@ impl Room {
             .unwrap_or_default()
             .as_secs()
             + 6;
-        json!({"countdown": seconds, "until": until, "idleRun": idle, "online": state.is_some(), "qr": qr, "rows": rows})
+        json!({"countdown": seconds, "until": until, "idleRun": idle, "online": state.is_some(),
+               "queueEmpty": self.queue.is_empty(), "qr": qr, "rows": rows})
     }
 }
 
