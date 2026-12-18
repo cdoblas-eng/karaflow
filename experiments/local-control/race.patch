@@ -1,0 +1,122 @@
+--- a/src/base/UMain.pas
++++ b/src/base/UMain.pas
+@@ -340,10 +340,32 @@
+ procedure SetTextInput(enabled: boolean);
+ begin
+   if enabled then StartTextInput else StopTextInput;
++end;
++
++var
++  RaceFrame: integer;
++  RaceArm: integer;
++  RaceQueued: integer;
++
++procedure QueueRaceEscape(const Place: string);
++var
++  Key: TSDL_Event;
++begin
++  FillChar(Key, SizeOf(Key), 0);
++  Key.type_ := SDL_KEYDOWN;
++  Key.key.state := SDL_PRESSED;
++  Key.key.keysym.sym := SDLK_ESCAPE;
++  if SDL_PushEvent(@Key) <> 1 then
++    raise Exception.Create('race: could not enqueue Escape');
++  RaceQueued := RaceArm;
++  WriteLn(StdErr, 'race queue ', RaceFrame, ' ', RaceArm, ' ', Place,
++    ' ', Ord(ScreenSing.FinishedMusic), ' ', Round(AudioPlayback.Position * 1000));
++  Flush(StdErr);
+ end;
+ 
+ procedure MainLoop;
+ var
++  RaceRun: integer;
+   Delay:            integer;
+   TicksCurrent:     cardinal;
+   TicksBeforeFrame: cardinal;
+@@ -362,6 +384,20 @@
+     try
+     begin
+       TicksBeforeFrame := SDL_GetTicks;
++
++      if GetEnvironmentVariable('KARAFLOW_RACE') = '1' then
++      begin
++        Inc(RaceFrame);
++        RaceRun := LocalTraceRun(RaceFrame);
++        if (RaceRun > RaceQueued) and (RaceRun <= 3) and
++           (Display.CurrentScreen = @ScreenSing) and not Assigned(Display.NextScreen) then
++        begin
++          RaceArm := RaceRun;
++          if (RaceRun = 1) and not ScreenSing.FinishedMusic and
++             (AudioPlayback.Position >= 17.93) then QueueRaceEscape('before-end');
++          if (RaceRun = 2) and ScreenSing.FinishedMusic then QueueRaceEscape('end-before-input');
++        end;
++      end;
+ 
+       // keyboard/mouse/joystick events
+       CheckEvents;
+@@ -372,6 +408,8 @@
+ 
+       // display
+       Done := not Display.Draw;
++      if (RaceArm = 3) and (RaceQueued < 3) and
++         (LocalTraceRun(RaceFrame) = 0) then QueueRaceEscape('after-draw');
+       Renderer.SwapBuffers;
+ 
+       // FPS limiter
+@@ -576,6 +614,12 @@
+              ((Event.key.keysym.sym = SDLK_RETURN) or (Event.key.keysym.sym = SDLK_ESCAPE)) then
+             Continue;
+ 
++          if (Event.key.keysym.sym = SDLK_ESCAPE) and (RaceQueued > 0) then
++          begin
++            WriteLn(StdErr, 'race input ', RaceFrame, ' ', RaceQueued, ' ',
++              Ord(Assigned(Display.NextScreen)));
++            Flush(StdErr);
++          end;
+           if not Assigned(Display.NextScreen) then
+           begin //drop input when changing screens
+             KeyCharUnicode:=0;
+--- a/src/base/ULocalControl.pas
++++ b/src/base/ULocalControl.pas
+@@ -9,6 +9,7 @@
+ procedure LocalReload;
+ procedure LocalTick;
+ procedure LocalPlaying;
++function LocalTraceRun(Frame: integer): integer;
+ procedure LocalEnd(const Reason: ShortString);
+ 
+ implementation
+@@ -30,6 +31,8 @@
+   State: TSnapshot;
+   Reply: TReply;
+   InitialPosition: int64;
++  TraceFrame: integer;
++  TraceRun: integer;
+ 
+ function NewID: TKey;
+ var G: TGUID;
+@@ -153,8 +156,24 @@
+   Started := true;
+ end;
+ 
++function LocalTraceRun(Frame: integer): integer;
++begin
++  TraceFrame := Frame;
++  Result := State.Run;
++end;
++
+ procedure LocalEnd(const Reason: ShortString);
+ begin
++  if TraceFrame > 0 then
++  begin
++    if State.Run > 0 then TraceRun := State.Run;
++    if TraceRun > 0 then
++    begin
++      WriteLn(StdErr, 'race close ', TraceFrame, ' ', TraceRun, ' ',
++        Reason, ' ', Ord(State.Run > 0));
++      Flush(StdErr);
++    end;
++  end;
+   // Only the main thread can consume the active run. First cause wins.
+   if State.Run = 0 then Exit;
+   State.Cause := Reason;

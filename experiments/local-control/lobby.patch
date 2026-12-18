@@ -1,0 +1,78 @@
+--- a/src/screens/UScreenSongMenu.pas
++++ b/src/screens/UScreenSongMenu.pas
+@@ -25,6 +25,8 @@
+ 
+ unit UScreenSongMenu;
+ 
++{$codepage utf8}
++
+ interface
+ 
+ {$IFDEF FPC}
+@@ -99,6 +101,7 @@
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLobby,
+   ULog,
+   UMain,
+   UNote,
+@@ -359,9 +362,9 @@
+ 
+         Button[0].Visible := true;
+         Button[1].Visible := ((Length(PlaylistMedley.Song) > 0) or (CatSongs.Song[ScreenSong.Interaction].Medley.Source > msNone));
+-        Button[2].Visible := false;
++        Button[2].Visible := LobbyEnabled;
+         Button[3].Visible := true;
+-        Button[4].Visible := false;
++        Button[4].Visible := LobbyEnabled;
+ 
+         SelectsS[0].Visible := false;
+         SelectsS[1].Visible := false;
+@@ -369,7 +372,9 @@
+ 
+         Button[0].Text[0].Text := Language.Translate('SONG_MENU_SONG');
+         Button[1].Text[0].Text := Language.Translate('SONG_MENU_MEDLEY');
++        Button[2].Text[0].Text := 'Sala de espera';
+         Button[3].Text[0].Text := Language.Translate('SONG_MENU_REFRESH_SCORES');
++        Button[4].Text[0].Text := 'Mostrar QR de invitación';
+       end;
+     SM_Song:
+       begin
+@@ -796,8 +801,10 @@
+             end;
+ 
+           2: // button 3
+-            begin
+-              //Dummy
++            if LobbyEnabled then
++            begin
++              Visible := false;
++              ShowLobby(false);
+             end;
+ 
+           3: // selectslide 1
+@@ -821,6 +828,13 @@
+               MenuShow(SM_Refresh_Scores);
+               ScreenSong.StopMusicPreview();
+               ScreenSong.StopVideoPreview();
++            end;
++
++          7: // button 5
++            if LobbyEnabled then
++            begin
++              Visible := false;
++              ShowLobby(true);
+             end;
+           end;
+       end;
+--- a/src/ultrastardx.dpr
++++ b/src/ultrastardx.dpr
+@@ -183,6 +183,7 @@
+   ULanguage         in 'base\ULanguage.pas',
+   ULocalWire        in 'base\ULocalWire.pas',
+   ULocalControl     in 'base\ULocalControl.pas',
++  ULocalLobby       in 'base\ULocalLobby.pas',
+   UMain             in 'base\UMain.pas',
+   UDraw             in 'base\UDraw.pas',
+   URecord           in 'base\URecord.pas',

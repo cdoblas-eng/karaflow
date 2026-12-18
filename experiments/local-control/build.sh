@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+sha=e62ba9f02c9cc03883cbc741a1ff4620f4666f31
+here=$(cd "$(dirname "$0")" && pwd)
+dest=$(mktemp -d /private/tmp/karaflow-h1.XXXXXX)
+echo "$dest" >&2
+git clone -q --no-hardlinks "$1" "$dest"
+cd "$dest"
+git checkout -q --detach "$sha"
+case "${2:-control}" in
+  control) git apply "$here/usdx.patch"
+           git apply "$here/lobby.patch"
+           cp "$here"/ULocal*.pas src/base/ ;;
+  baseline) ;;
+  *) exit 2 ;;
+esac
+if [ "${3:-}" = measure ]; then
+  git apply "$here/measure.patch"
+elif [ "${3:-}" = race ] && [ "${2:-control}" = control ]; then
+  git apply "$here/race.patch"
+fi
+./autogen.sh > build.log 2>&1
+PKG_CONFIG_PATH=/opt/homebrew/opt/sqlite/lib/pkgconfig ./configure --without-opencv --without-portaudio >> build.log 2>&1
+make macos-standalone-app >> build.log 2>&1
+codesign --verify --deep --strict "UltraStar Deluxe.app"
+echo "$dest/UltraStar Deluxe.app/Contents/MacOS/ultrastardx"

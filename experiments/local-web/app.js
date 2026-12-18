@@ -1,0 +1,291 @@
+'use strict';
+
+const elements = Object.fromEntries(
+  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue'].map(
+    id => [id, document.getElementById(id)]
+  )
+);
+const phases = {
+  ready: 'USDX listo para cantar.',
+  unavailable: 'Abre el selector de canciones en USDX.',
+  loading: 'Preparando la canción…',
+  playing: 'Cantando',
+  paused: 'Partida en pausa',
+  results: 'Resultados en USDX.',
+  transition: 'USDX está cambiando de pantalla.',
+  offline: 'USDX no está disponible.',
+};
+const causes = {
+  natural: 'Fin natural', cancelled: 'Cancelada en USDX',
+  error: 'Error al cargar', unknown: 'Causa desconocida',
+};
+const errors = {
+  'invalid-id': 'La canción ya no está disponible. Actualizando el catálogo.',
+  'busy': 'Ya hay una partida en marcha.',
+  'conflict': 'El identificador de esta orden ya se usó con otra canción.',
+  'not-ready': 'USDX no está listo. Vuelve al selector de canciones.',
+  'stale-instance': 'USDX se reinició. Selecciona de nuevo la canción.',
+  'not-head': 'Ese turno ya no está al principio de la cola.',
+  'queue-first': 'Hay peticiones. Inicia el primer turno desde la cola.',
+  'stale-turn': 'La petición ya no corresponde al catálogo. Retírala de la cola.',
+  'limit': 'La sesión de prueba alcanzó el límite de inicios.',
+  'selection-failed': 'USDX no pudo seleccionar esa variante.',
+};
+let state = null;
+let pending = null;
+let sending = false;
+let startRevision = 0;
+let togglingAuto = false;
+let catalogKey;
+let queueKey;
+const songButtons = [];
+const search = new CatalogSearch(route => fetch(route), render);
+
+function render() {
+  elements.phase.textContent = state ? phases[state.phase] : 'USDX no está disponible.';
+  search.update(state);
+  const catalog = state?.catalogRevision ? search.results : state?.catalog ?? [];
+  const key = JSON.stringify([state?.instance, catalog]);
+  if (key !== catalogKey) {
+    catalogKey = key;
+    elements.catalog.replaceChildren();
+    songButtons.length = 0;
+    for (const song of catalog) {
+      const row = document.createElement('li');
+      const detail = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = song.title;
+      const subtitle = document.createElement('span');
+      subtitle.textContent = song.artist + ' · ' + song.variant;
+      detail.append(title, subtitle);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Iniciar';
+      button.setAttribute('aria-label', 'Iniciar ' + song.title + ', ' + song.variant);
+      button.addEventListener('click', () => {
+        if (state?.phase !== 'ready' || state.queue.length || sending || pending) return;
+        pending = {route: '/api/start',
+          body: {instance: state.instance, requestId: crypto.randomUUID(), songId: song.id}};
+        void start();
+      });
+      songButtons.push(button);
+      row.append(detail, button);
+      elements.catalog.append(row);
+    }
+  }
+  for (const button of songButtons) {
+    button.disabled = state?.phase !== 'ready' || state.queue.length > 0 || sending || Boolean(pending);
+  }
+  elements.empty.hidden = Boolean(state?.catalogRevision) || catalog.length > 0;
+  renderQueue();
+  const auto = state?.autoplay;
+  elements.autoplay.checked = Boolean(auto?.enabled);
+  elements.autoplay.disabled = !auto || state.phase === 'offline' || togglingAuto;
+  renderCountdown(elements['auto-countdown'], auto);
+  elements['auto-issue'].textContent = auto?.issue
+    ? 'Se detuvo el avance automático. Comprueba USDX e inicia el turno manualmente.' : '';
+  elements.active.textContent = state?.active
+    ? `Partida ${state.active.runId} · ${(Math.max(0, state.active.positionMs) / 1000).toFixed(1)} s`
+    : 'Ninguna partida activa observada.';
+  elements.last.textContent = state?.last
+    ? `Último cierre · Partida ${state.last.runId} · ${causes[state.last.cause] ?? state.last.cause}`
+    : 'Aún no hay cierres confirmados.';
+  elements.retry.hidden = !pending || sending || !state;
+  elements['invite-url'].value = state?.inviteUrl ?? '';
+  elements.invite.hidden = !state?.inviteUrl;
+  const qr = state?.inviteQr;
+  const image = elements['invite-qr'];
+  elements['invite-figure'].hidden = !qr;
+  if (qr && image.getAttribute('src') !== qr) image.src = qr;
+}
+
+function renderQueue() {
+  const turns = state?.queue ?? [];
+  const key = JSON.stringify([turns, state?.phase, sending, Boolean(pending)]);
+  if (key === queueKey) return;
+  queueKey = key;
+  elements.queue.replaceChildren();
+  elements['queue-empty'].hidden = turns.length > 0;
+  const labels = {
+    waiting: 'En espera', starting: 'Inicio sin confirmar', playing: 'Turno en curso',
+    stale: 'Petición caducada. Pide la canción otra vez.',
+  };
+  turns.forEach((turn, index) => {
+    const row = document.createElement('li');
+    const info = document.createElement('div');
+    info.textContent = turn.song.title + ' · ' + turn.song.variant;
+    const label = document.createElement('span');
+    label.textContent = labels[turn.phase];
+    info.append(label);
+    row.append(info);
+    const canStart = turn.phase === 'waiting' && state.phase === 'ready';
+    const discard = turn.phase === 'stale';
+    if (index === 0 && (canStart || discard || turn.phase === 'starting')) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = discard ? 'Retirar petición' :
+        turn.phase === 'starting' ? 'Confirmar inicio' : 'Iniciar turno';
+      button.disabled = sending || Boolean(pending);
+      button.addEventListener('click', () => {
+        if (sending || pending) return;
+        pending = {route: discard ? '/api/queue/discard' : '/api/queue/start',
+                   body: {turnId: turn.id}};
+        void start();
+      });
+      row.append(button);
+    }
+    elements.queue.append(row);
+  });
+}
+
+async function start() {
+  if (sending || !pending) return;
+  sending = true;
+  startRevision += 1;
+  elements.notice.textContent = '';
+  render();
+  try {
+    const response = await fetch(pending.route, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(pending.body),
+    });
+    const data = await response.json();
+    if (response.status === 503 && data.code === 'start-unconfirmed') throw new Error('unconfirmed');
+    pending = null;
+    if (data.code === 'accepted') {
+      // Hold further clicks until a fresh snapshot shows engine availability.
+      state = null;
+      elements.notice.textContent = `Inicio aceptado · Partida ${data.runId}.`;
+    } else if (data.code === 'discarded') {
+      elements.notice.textContent = 'Petición retirada.';
+    } else {
+      elements.notice.textContent = errors[data.code] ?? 'No se pudo iniciar la partida.';
+    }
+  } catch {
+    elements.notice.textContent = 'Inicio sin confirmar. Comprueba USDX antes de reenviar la misma orden.';
+  } finally {
+    sending = false;
+    render();
+  }
+}
+
+async function refresh() {
+  if (!sending) {
+    const revision = startRevision;
+    try {
+      const response = await fetch('/api/status');
+      if (!response.ok) throw new Error('offline');
+      const snapshot = await response.json();
+      if (!sending && revision === startRevision) {
+        if (pending?.body.instance && pending.body.instance !== snapshot.instance) {
+          pending = null;
+          elements.notice.textContent = 'USDX se reinició. Selecciona de nuevo la canción.';
+        }
+        state = snapshot;
+        render();
+      }
+    } catch {
+      if (!sending && revision === startRevision) {
+        state = null;
+        render();
+      }
+    }
+  }
+  setTimeout(refresh, 750);
+}
+
+elements.autoplay.addEventListener('change', async () => {
+  const enabled = elements.autoplay.checked;
+  togglingAuto = true;
+  render();
+  try {
+    const response = await fetch('/api/autoplay', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({enabled}),
+    });
+    if (!response.ok) throw new Error('No se pudo cambiar el modo automático');
+    const data = await response.json();
+    if (state?.autoplay) {
+      state.autoplay = {...state.autoplay, enabled: data.enabled, next: null, seconds: null, issue: null};
+    }
+  } catch {
+    elements.notice.textContent = 'No se pudo cambiar el modo automático.';
+  } finally {
+    togglingAuto = false;
+    render();
+  }
+});
+
+elements.retry.addEventListener('click', start);
+void refresh();
+
+const suggestionList = document.getElementById('suggestions-list');
+const suggestionFilter = document.getElementById('suggestion-filter');
+const suggestionRefresh = document.getElementById('suggestion-refresh');
+const suggestionsNotice = document.getElementById('suggestions-notice');
+const suggestionDate = new Intl.DateTimeFormat('es', {dateStyle: 'medium'});
+let suggestions = [];
+
+function renderSuggestions() {
+  suggestionList.replaceChildren();
+  const rows = suggestions.filter(song => !suggestionFilter.value || song.state === suggestionFilter.value);
+  suggestionsNotice.textContent = rows.length
+    ? `${rows.length} ${rows.length === 1 ? 'sugerencia' : 'sugerencias'}`
+    : 'Todavía no hay sugerencias en esta vista.';
+  for (const song of rows) {
+    const row = document.createElement('li');
+    const info = document.createElement('div');
+    info.textContent = `${song.title} · ${song.artist}`;
+    const detail = document.createElement('span');
+    detail.textContent = `${song.votes} ${song.votes === 1 ? 'petición' : 'peticiones'} · Última el ${suggestionDate.format(new Date(song.lastSuggested))}`;
+    info.append(detail);
+    const select = suggestionFilter.cloneNode(true);
+    select.removeAttribute('id');
+    select.options[0].remove();
+    select.setAttribute('aria-label', `Estado de ${song.title} de ${song.artist}`);
+    select.value = song.state;
+    select.addEventListener('change', () => void reviewSuggestion(song, select));
+    row.append(info, select);
+    suggestionList.append(row);
+  }
+}
+
+async function reviewSuggestion(song, select) {
+  select.disabled = true;
+  const state = select.value;
+  try {
+    const response = await fetch('/api/suggestions/review', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: song.id, state}),
+    });
+    if (!response.ok) throw new Error('unavailable');
+    song.state = state;
+    if (suggestionFilter.value && suggestionFilter.value !== state) renderSuggestions();
+    suggestionsNotice.textContent = `Estado guardado para ${song.title}.`;
+  } catch {
+    select.value = song.state;
+    suggestionsNotice.textContent = 'No se pudo guardar el estado.';
+  } finally {
+    select.disabled = false;
+  }
+}
+
+async function loadSuggestions() {
+  suggestionRefresh.disabled = true;
+  try {
+    const response = await fetch('/api/suggestions');
+    if (!response.ok) throw new Error('unavailable');
+    ({suggestions} = await response.json());
+    renderSuggestions();
+  } catch {
+    suggestionsNotice.textContent = 'No se pudieron cargar las sugerencias.';
+  } finally {
+    suggestionRefresh.disabled = false;
+  }
+}
+
+suggestionFilter.addEventListener('change', renderSuggestions);
+suggestionRefresh.addEventListener('click', loadSuggestions);
+void loadSuggestions();

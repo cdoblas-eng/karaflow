@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Karaflow · Pide una canción</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/catalog.js"></script>
+  <script defer src="/guest.js"></script>
+</head>
+<body>
+  <main class="guest-shell">
+    <header>
+      <p class="label">KARAFLOW</p>
+      <h1>Pide una canción</h1>
+      <a id="guest-queue-link" href="#guest-queue-title">Ver cola</a>
+      <p id="guest-notice" role="status">Conectando…</p>
+    </header>
+    <section class="guest-library" aria-labelledby="guest-catalog-title">
+      <h2 id="guest-catalog-title">Canciones</h2>
+      <div id="catalog-search" hidden>
+        <div class="guest-search-row">
+          <input id="song-query" type="search" aria-label="Buscar por título o artista" maxlength="96" placeholder="Título o artista">
+          <button id="guest-filters-button" type="button" aria-expanded="false" aria-controls="guest-filters">Filtros</button>
+        </div>
+        <div id="guest-filters" class="catalog-filters" hidden>
+          <label for="filter-language">Idioma
+            <select id="filter-language" aria-label="Idioma">
+              <option value="">Todos los idiomas</option>
+            </select>
+          </label>
+          <label for="filter-genre">Género
+            <select id="filter-genre" aria-label="Género">
+              <option value="">Todos los géneros</option>
+            </select>
+          </label>
+          <label for="filter-decade">Década
+            <select id="filter-decade" aria-label="Década">
+              <option value="">Todas las décadas</option>
+            </select>
+          </label>
+          <label for="filter-format">Formato
+            <select id="filter-format" aria-label="Formato">
+              <option value="">Todos los formatos</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <ul id="guest-catalog"></ul>
+      <p id="catalog-summary" class="page-summary" role="status"></p>
+      <nav id="guest-catalog-pages" class="catalog-pages" aria-label="Páginas del catálogo" hidden>
+        <button id="catalog-previous" type="button" aria-label="Página anterior del catálogo" disabled>Anterior</button>
+        <button id="catalog-next" type="button" aria-label="Página siguiente del catálogo" disabled>Siguiente</button>
+      </nav>
+      <details id="guest-suggestions" class="guest-suggestions" hidden>
+        <summary>¿No encuentras tu canción? Sugiérela</summary>
+        <p>El anfitrión podrá revisarla para futuras sesiones.</p>
+        <form id="suggestion-form">
+          <label>Título <input name="title" type="text" maxlength="80" required></label>
+          <label>Artista <input name="artist" type="text" maxlength="80" required></label>
+          <button type="submit">Enviar sugerencia</button>
+          <p id="suggestion-notice" role="status"></p>
+        </form>
+      </details>
+    </section>
+    <section class="guest-upcoming" aria-labelledby="guest-queue-title">
+      <h2 id="guest-queue-title" tabindex="-1">Cola</h2>
+      <p id="guest-countdown" class="countdown" hidden></p>
+      <ol id="guest-queue"></ol>
+      <p id="guest-empty">Todavía no hay peticiones.</p>
+      <nav id="guest-queue-pages" class="catalog-pages" aria-label="Páginas de la cola" hidden>
+        <p id="guest-queue-summary" class="page-summary" role="status"></p>
+        <button id="guest-queue-previous" type="button" aria-label="Página anterior de la cola" disabled>Anterior</button>
+        <button id="guest-queue-next" type="button" aria-label="Página siguiente de la cola" disabled>Siguiente</button>
+      </nav>
+      <button id="guest-retry" type="button" hidden>Reenviar la misma petición</button>
+    </section>
+  </main>
+</body>
+</html>

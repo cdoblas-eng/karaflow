@@ -1,0 +1,253 @@
+'use strict';
+
+const notice = document.getElementById('guest-notice');
+const catalog = document.getElementById('guest-catalog');
+const queue = document.getElementById('guest-queue');
+const queueLink = document.getElementById('guest-queue-link');
+const queuePages = document.getElementById('guest-queue-pages');
+const queuePrevious = document.getElementById('guest-queue-previous');
+const queueNext = document.getElementById('guest-queue-next');
+const queueSummary = document.getElementById('guest-queue-summary');
+const filterButton = document.getElementById('guest-filters-button');
+const filters = document.getElementById('guest-filters');
+const filterSelects = [...filters.querySelectorAll('select')];
+const countdown = document.getElementById('guest-countdown');
+const empty = document.getElementById('guest-empty');
+const retry = document.getElementById('guest-retry');
+const suggestionPanel = document.getElementById('guest-suggestions');
+const suggestionForm = document.getElementById('suggestion-form');
+const suggestionNotice = document.getElementById('suggestion-notice');
+const QUEUE_PAGE_SIZE = 5;
+const labels = {
+  waiting: 'En espera', starting: 'Preparando el turno', playing: 'Turno en curso',
+  stale: 'Petición caducada',
+};
+const errors = {
+  'invalid-invite': 'Pide al anfitrión el enlace actual de invitados.',
+  'guest-limit': 'La sesión ya alcanzó el límite de invitados.',
+  'queue-limit': 'Se ha alcanzado el límite de peticiones.',
+  'slow-down': 'Espera un momento antes de hacer otra petición.',
+  'already-queued': 'Esta versión ya está en la cola.',
+  'invalid-id': 'Esa variante ya no está disponible.',
+  'stale-instance': 'USDX se reinició. Vuelve a elegir la canción.',
+  'engine-unavailable': 'El juego no está disponible ahora.',
+};
+let token = sessionStorage.getItem('karaflow-guest');
+let pending = null;
+let sending = false;
+let current = null;
+let renderKey;
+let queueKey;
+let queuePage = 0;
+let requestRevision = 0;
+
+const post = (route, body) => fetch(route, {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
+  body: JSON.stringify(body),
+});
+
+const search = new CatalogSearch(route => fetch(route, {
+  headers: {Authorization: 'Bearer ' + token},
+}), () => render(current));
+
+function render(state) {
+  if (state?.instance !== current?.instance) queuePage = 0;
+  current = state;
+  suggestionPanel.hidden = !token;
+  renderCountdown(countdown, state?.autoplay);
+  search.update(state);
+  const activeFilters = filterSelects.filter(select => select.value).length;
+  filterButton.textContent = activeFilters ? `Filtros (${activeFilters})` : 'Filtros';
+  const turns = state?.queue ?? [];
+  renderQueue(turns);
+  const songs = state?.catalogRevision ? search.results : state?.catalog ?? [];
+  const key = JSON.stringify([state?.instance, songs, turns, sending, Boolean(pending)]);
+  if (key === renderKey) return;
+  renderKey = key;
+  catalog.replaceChildren();
+  const queued = new Map(turns.filter(turn => ['waiting', 'starting', 'playing'].includes(turn.phase))
+                               .map(turn => [turn.song.id, turn.phase]));
+  for (const song of songs) {
+    const row = document.createElement('li');
+    const info = document.createElement('div');
+    info.textContent = song.title;
+    const detail = document.createElement('span');
+    detail.textContent = [song.artist, song.variant, ...(song.genres ?? [])].filter(Boolean).join(' · ');
+    info.append(detail);
+    const button = document.createElement('button');
+    button.type = 'button';
+    const phase = queued.get(song.id);
+    button.textContent = phase === 'playing' ? 'Sonando' : phase ? 'En cola' : 'Pedir';
+    button.setAttribute('aria-label', button.textContent + ' · ' + song.title + ', ' + song.variant);
+    button.disabled = Boolean(phase) || sending || Boolean(pending);
+    button.addEventListener('click', () => {
+      if (phase || sending || pending) return;
+      // getRandomValues is available on an HTTP origin on the local network.
+      const random = crypto.getRandomValues(new Uint8Array(16));
+      const requestId = [...random].map(x => x.toString(16).padStart(2, '0')).join('');
+      pending = {instance: state.instance, requestId, songId: song.id};
+      void enqueue();
+    });
+    row.append(info, button);
+    catalog.append(row);
+  }
+  retry.hidden = !pending || sending;
+}
+
+function renderQueue(turns) {
+  const pageCount = Math.ceil(turns.length / QUEUE_PAGE_SIZE);
+  queuePage = Math.max(0, Math.min(queuePage, pageCount - 1));
+  const start = queuePage * QUEUE_PAGE_SIZE;
+  const visible = turns.slice(start, start + QUEUE_PAGE_SIZE);
+  const key = JSON.stringify([turns.length, queuePage, visible]);
+  if (key === queueKey) return;
+  queueKey = key;
+  queueLink.textContent = turns.length ? `Ver cola (${turns.length})` : 'Ver cola';
+  queuePages.hidden = pageCount <= 1;
+  queuePrevious.disabled = queuePage === 0;
+  queueNext.disabled = queuePage + 1 >= pageCount;
+  queueSummary.textContent = pageCount > 1 ? `${start + 1}–${start + visible.length} de ${turns.length} turnos` : '';
+  empty.hidden = turns.length > 0;
+  queue.replaceChildren();
+  queue.start = start + 1;
+  for (const turn of visible) {
+    const row = document.createElement('li');
+    row.textContent = turn.song.title + ' · ' + turn.song.variant + ' · ' + labels[turn.phase];
+    queue.append(row);
+  }
+}
+
+async function enqueue() {
+  if (sending || !pending) return;
+  sending = true;
+  requestRevision += 1;
+  render(current);
+  try {
+    const response = await post('/api/queue', pending);
+    const data = await response.json();
+    if (current && data.turn && ['waiting', 'starting', 'playing'].includes(data.turn.phase)
+        && !current.queue.some(turn => turn.id === data.turn.id)) {
+      current = {...current, queue: [...current.queue, data.turn]};
+    }
+    if (response.status === 401) {
+      sessionStorage.removeItem('karaflow-guest');
+      token = null;
+      notice.textContent = 'La sesión cambió. Abre el nuevo enlace del anfitrión.';
+    } else if (response.ok) {
+      notice.textContent = 'Petición añadida. El anfitrión iniciará el turno.';
+    } else {
+      notice.textContent = errors[data.code] ?? 'No se pudo añadir la petición.';
+    }
+    pending = null;
+  } catch {
+    notice.textContent = 'Petición sin confirmar. Puedes reenviar la misma.';
+  } finally {
+    sending = false;
+    render(token ? current : null);
+  }
+}
+
+async function refresh() {
+  if (!token) return;
+  if (!sending) {
+    try {
+      const requestedToken = token;
+      const revision = requestRevision;
+      const response = await fetch('/api/status', {headers: {Authorization: 'Bearer ' + token}});
+      if (response.status === 401 && token === requestedToken) {
+        sessionStorage.removeItem('karaflow-guest');
+        token = null;
+        pending = null;
+        render(null);
+        notice.textContent = 'La sesión cambió. Abre el nuevo enlace del anfitrión.';
+        return;
+      }
+      if (!response.ok) throw new Error('unavailable');
+      const state = await response.json();
+      if (!sending && token === requestedToken && revision === requestRevision) {
+        render(state);
+      }
+    } catch {
+      notice.textContent = 'No se puede conectar. Comprobaremos la cola al restablecerse.';
+    }
+  }
+  setTimeout(refresh, 1200);
+}
+
+async function connect() {
+  const invite = location.hash.slice(1);
+  try {
+    if (invite) {
+      // A reload of the invitation can reuse an existing participant, if still valid.
+      const previous = token && sessionStorage.getItem('karaflow-invite') === invite;
+      if (!previous || !(await fetch('/api/status', {
+        headers: {Authorization: 'Bearer ' + token},
+      })).ok) {
+        const response = await post('/api/join', {invite});
+        const data = await response.json();
+        if (!response.ok) {
+          notice.textContent = errors[data.code] ?? 'Invitación no válida.';
+          return;
+        }
+        token = data.token;
+        sessionStorage.setItem('karaflow-guest', token);
+        sessionStorage.setItem('karaflow-invite', invite);
+      }
+      history.replaceState(null, '', '/');
+    }
+    if (!token) {
+      notice.textContent = 'Abre el enlace que te envíe el anfitrión.';
+      return;
+    }
+    notice.textContent = '';
+    suggestionPanel.hidden = false;
+    void refresh();
+  } catch {
+    notice.textContent = 'No se pudo abrir la invitación. Comprueba la red y recarga.';
+  }
+}
+
+suggestionForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const [title, artist] = ['title', 'artist'].map(name => suggestionForm.elements[name].value.trim());
+  if (!title || !artist) {
+    suggestionNotice.textContent = 'Indica el título y el artista.';
+    return;
+  }
+  const button = suggestionForm.querySelector('button');
+  button.disabled = true;
+  suggestionNotice.textContent = '';
+  try {
+    const response = await post('/api/suggestions', {title, artist});
+    const {code} = await response.json();
+    const messages = {
+      suggested: 'Sugerencia guardada para el anfitrión.',
+      'already-suggested': 'Ya enviaste esta sugerencia.',
+      'suggestion-limit': 'Has alcanzado el límite de sugerencias de esta sesión.',
+      'guest-required': 'Abre el enlace vigente del anfitrión.',
+      'invalid-body': 'Revisa el título y el artista.',
+    };
+    suggestionNotice.textContent = messages[code] ?? 'No se pudo guardar la sugerencia. Vuelve a intentarlo.';
+    if (response.ok) suggestionForm.reset();
+  } catch {
+    suggestionNotice.textContent = 'No se pudo confirmar el envío. Puedes volver a intentarlo.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+retry.addEventListener('click', enqueue);
+filterButton.addEventListener('click', () => {
+  filters.hidden = !filters.hidden;
+  filterButton.setAttribute('aria-expanded', String(!filters.hidden));
+});
+queuePrevious.addEventListener('click', () => {
+  queuePage -= 1;
+  renderQueue(current?.queue ?? []);
+});
+queueNext.addEventListener('click', () => {
+  queuePage += 1;
+  renderQueue(current?.queue ?? []);
+});
+void connect();

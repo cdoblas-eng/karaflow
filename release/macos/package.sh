@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$here/../.." && pwd)
+version=$(cat "$here/VERSION")
+revision=e62ba9f02c9cc03883cbc741a1ff4620f4666f31
+upstream=${1:?Indica el clon de referencia de USDX}
+name="Karaflow-$version-macOS-arm64"
+out="$root/dist"
+package="$out/$name"
+mkdir -p "$out"
+if [ -e "$package" ] || [ -e "$package.zip" ] || [ -e "$package.zip.sha256" ]; then
+  printf '%s\n' "Ya existe un paquete con ese nombre. Conserva el anterior antes de reconstruir." >&2
+  exit 1
+fi
+
+if [ "$#" -gt 1 ]; then
+  app=$2
+else
+  executable=$(sh "$root/experiments/local-control/build.sh" "$upstream" control)
+  app=${executable%/Contents/MacOS/ultrastardx}
+fi
+test -x "$app/Contents/MacOS/ultrastardx"
+codesign --verify --deep --strict "$app"
+test "$(lipo -archs "$app/Contents/MacOS/ultrastardx")" = arm64
+
+stage=$(mktemp -d "$out/.karaflow-package.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+destination="$stage/$name"
+mkdir -p "$destination/lib/local-control" "$destination/lib/local-web"
+ditto "$app" "$destination/UltraStar Deluxe.app"
+cp "$here/Karaflow.command" "$here/karaflow.py" "$here/LEEME.md" "$here/VERSION" "$destination/"
+cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
+for item in app.js catalog.js catalog.py guest.html guest.js index.html invite-qr.swift invite_qr.py lobby.py queueing.py server.py style.css suggestions.py; do
+  cp "$root/experiments/local-web/$item" "$destination/lib/local-web/"
+done
+git -C "$upstream" show "$revision:LICENSE" > "$destination/LICENSE-USDX.txt"
+git -C "$upstream" show "$revision:COPYRIGHT.txt" > "$destination/COPYRIGHT-USDX.txt"
+
+mkdir -p "$stage/fuentes/USDX" "$stage/fuentes/Karaflow/experiments"
+git -C "$upstream" archive -o "$stage/usdx.tar" --format=tar "$revision"
+tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
+(
+  cd "$stage/fuentes/USDX"
+  git apply "$root/experiments/local-control/usdx.patch"
+  git apply "$root/experiments/local-control/lobby.patch"
+  cp "$root"/experiments/local-control/ULocal*.pas src/base/
+)
+cp -R "$root/experiments/local-control" "$root/experiments/local-web" "$stage/fuentes/Karaflow/experiments/"
+cp -R "$root/release" "$stage/fuentes/Karaflow/"
+tar --exclude='__pycache__' -czf "$destination/Fuentes.tar.gz" -C "$stage/fuentes" USDX Karaflow
+printf 'Karaflow %s\nUSDX %s\nArquitectura ARM64\n' "$version" "$revision" > "$destination/BUILD.txt"
+
+codesign --verify --deep --strict "$destination/UltraStar Deluxe.app"
+ditto -c -k --sequesterRsrc --keepParent "$destination" "$stage/$name.zip"
+(cd "$stage" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
+mv "$destination" "$package"
+mv "$stage/$name.zip" "$stage/$name.zip.sha256" "$out/"
+printf '%s\n' "$package.zip"

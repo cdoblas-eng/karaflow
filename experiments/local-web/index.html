@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaflow · Control local</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/catalog.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="label">KARAFLOW</p>
+      <h1>Control local</h1>
+      <p id="phase" role="status">Conectando con UltraStar Deluxe…</p>
+      <a href="#suggestions-title">Revisar sugerencias</a>
+    </header>
+    <section id="invite" aria-labelledby="invite-title" hidden>
+      <h2 id="invite-title">Invitar al karaoke</h2>
+      <figure id="invite-figure" hidden>
+        <img id="invite-qr" width="216" height="216" alt="Código QR de la sesión de invitados">
+        <figcaption>Escanea el QR con la cámara del móvil conectado a esta Wi‑Fi.</figcaption>
+      </figure>
+      <label for="invite-url">Enlace para compartir</label>
+      <input id="invite-url" type="url" readonly>
+    </section>
+    <section aria-labelledby="catalog-title">
+      <h2 id="catalog-title">Canciones</h2>
+      <div id="catalog-search" hidden>
+        <label for="song-query">Buscar por título o artista</label>
+        <input id="song-query" type="search" maxlength="96" placeholder="Escribe un título o artista">
+        <div class="catalog-filters">
+          <label for="filter-language">Idioma
+            <select id="filter-language" aria-label="Idioma">
+              <option value="">Todos los idiomas</option>
+            </select>
+          </label>
+          <label for="filter-genre">Género
+            <select id="filter-genre" aria-label="Género">
+              <option value="">Todos los géneros</option>
+            </select>
+          </label>
+          <label for="filter-decade">Década
+            <select id="filter-decade" aria-label="Década">
+              <option value="">Todas las décadas</option>
+            </select>
+          </label>
+          <label for="filter-format">Formato
+            <select id="filter-format" aria-label="Formato">
+              <option value="">Todos los formatos</option>
+            </select>
+          </label>
+        </div>
+        <p id="catalog-summary" role="status"></p>
+        <div class="catalog-pages">
+          <button id="catalog-previous" type="button" disabled>Anterior</button>
+          <button id="catalog-next" type="button" disabled>Siguiente</button>
+        </div>
+      </div>
+      <ul id="catalog"></ul>
+      <p id="empty">Esperando el catálogo de USDX.</p>
+    </section>
+    <section aria-labelledby="queue-title">
+      <h2 id="queue-title">Cola de invitados</h2>
+      <label class="auto-option">
+        <input id="autoplay" type="checkbox">
+        Iniciar el siguiente turno automáticamente
+      </label>
+      <p class="helper">Tras los marcadores, el siguiente turno espera diez segundos en la sala.</p>
+      <p id="auto-countdown" class="countdown" hidden></p>
+      <p id="auto-issue" role="status"></p>
+      <ol id="queue"></ol>
+      <p id="queue-empty">Todavía no hay peticiones.</p>
+    </section>
+    <section aria-labelledby="run-title">
+      <h2 id="run-title">Partida</h2>
+      <p id="active">Ninguna partida activa.</p>
+      <p id="last" aria-live="polite">Aún no hay cierres registrados.</p>
+      <p id="notice" role="status"></p>
+      <button id="retry" type="button" hidden>Reenviar la misma orden</button>
+    </section>
+    <section aria-labelledby="suggestions-title">
+      <h2 id="suggestions-title" tabindex="-1">Sugerencias para el catálogo</h2>
+      <div class="suggestion-tools">
+        <label>Estado
+          <select id="suggestion-filter">
+            <option value="">Todas</option>
+            <option value="pending">Pendientes</option>
+            <option value="shortlisted">Para incorporar</option>
+            <option value="dismissed">Descartadas</option>
+          </select>
+        </label>
+        <button id="suggestion-refresh" type="button">Actualizar</button>
+      </div>
+      <p id="suggestions-notice" role="status"></p>
+      <ul id="suggestions-list" class="suggestions-list"></ul>
+    </section>
+  </main>
+</body>
+</html>

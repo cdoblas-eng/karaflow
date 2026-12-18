@@ -1,0 +1,132 @@
+diff --git a/src/base/UGraphic.pas b/src/base/UGraphic.pas
+index d6fad65..17fe7a3 100644
+--- a/src/base/UGraphic.pas
++++ b/src/base/UGraphic.pas
+@@ -317,6 +317,7 @@ implementation
+ 
+ 
+ uses
++  ULocalControl,
+   Classes,
+   Math,
+   UDisplay,
+@@ -1133,6 +1134,7 @@ procedure ReloadSongsIfRequested;
+   // the playlists store indices into CatSongs
+   if (PlaylistMan <> nil) then
+     PlaylistMan.SongListReloaded;
++  LocalReload;
+ 
+   ScreenLoading.OnHide;
+ 
+diff --git a/src/base/UMain.pas b/src/base/UMain.pas
+index 17b604b..a949ade 100644
+--- a/src/base/UMain.pas
++++ b/src/base/UMain.pas
+@@ -68,6 +68,7 @@ procedure MainThreadExec(Proc: TMainThreadExecProc; Data: Pointer);
+ implementation
+ 
+ uses
++  ULocalControl,
+   math,
+   UCommandLine,
+   UCommon,
+@@ -285,7 +286,12 @@ procedure Main;
+     // Start Mainloop
+     //------------------------------
+     Log.LogStatus('Main Loop', 'Initialization');
+-    MainLoop;
++    LocalOpen;
++    try
++      MainLoop;
++    finally
++      LocalClose;
++    end;
+ 
+   {$IFNDEF Debug}
+   finally
+@@ -362,6 +368,7 @@ procedure MainLoop;
+ 
+       // reload the songs if requested (F5)
+       ReloadSongsIfRequested;
++      LocalTick;
+ 
+       // display
+       Done := not Display.Draw;
+diff --git a/src/screens/controllers/UScreenSingController.pas b/src/screens/controllers/UScreenSingController.pas
+index 973b7d9..039e524 100644
+--- a/src/screens/controllers/UScreenSingController.pas
++++ b/src/screens/controllers/UScreenSingController.pas
+@@ -199,6 +199,7 @@   TScreenSingController = class(TMenu)
+ implementation
+ 
+ uses
++  ULocalControl,
+   UCommandLine,
+   UDatabase,
+   UDisplay,
+@@ -551,6 +552,7 @@ function TScreenSingController.ParseInput(PressedKey: Cardinal; CharCode: UCS4Ch
+         if ScreenSong.Mode = smMedley then
+           PlaylistMedley.NumMedleySongs := PlaylistMedley.CurrentMedleySong;
+ 
++        LocalEnd('cancelled');
+         Finish;
+         FadeOut := true;
+         AudioPlayback.PlaySound(SoundLib.Back);
+@@ -947,6 +949,7 @@ procedure TScreenSingController.onShowFinish;
+   else
+     AudioPlayback.Play();
+ 
++  LocalPlaying;
+   // Send Score
+   Act_MD5Song := CurrentSong.MD5;
+ 
+@@ -963,6 +966,7 @@ procedure TScreenSingController.SongError();
+   if ScreenSong.Mode <> smMedley then
+   begin
+     // error loading song -> go back to previous screen and show some error message
++    LocalEnd('error');
+     Display.AbortScreenChange;
+ 
+     // single song mode -> there is no screen to go back to, quit
+@@ -1625,6 +1629,7 @@ procedure TScreenSingController.Finish;
+   len, num: integer;
+ 
+ begin
++  LocalEnd('unknown');
+   Log.LogStatus('TScreenSingController.Finish', 'TScreenSingController.Finish');
+   AudioInput.CaptureStop;
+   AudioPlayback.Stop;
+diff --git a/src/screens/views/UScreenSingView.pas b/src/screens/views/UScreenSingView.pas
+index 4bc5758..70f09d8 100644
+--- a/src/screens/views/UScreenSingView.pas
++++ b/src/screens/views/UScreenSingView.pas
+@@ -216,6 +216,7 @@   TScreenSingView = class
+ implementation
+ 
+ uses
++  ULocalControl,
+   Classes,
+   Math,
+   UDatabase,
+@@ -920,6 +921,8 @@ function TScreenSingView.Draw: boolean;
+     begin
+       if (not ScreenSing.FadeOut) and (Screens=1) or (ScreenAct=2) then
+       begin
++        if not ScreenSing.Settings.Finish then
++          LocalEnd('natural');
+         ScreenSing.Finish;
+       end;
+     end;
+diff --git a/src/ultrastardx.dpr b/src/ultrastardx.dpr
+index fdaa77d..5db6c6c 100644
+--- a/src/ultrastardx.dpr
++++ b/src/ultrastardx.dpr
+@@ -181,6 +181,8 @@ uses
+   URenderer_OpenGL  in 'base\URenderer_OpenGL.pas',
+   UGraphic          in 'base\UGraphic.pas',
+   ULanguage         in 'base\ULanguage.pas',
++  ULocalWire        in 'base\ULocalWire.pas',
++  ULocalControl     in 'base\ULocalControl.pas',
+   UMain             in 'base\UMain.pas',
+   UDraw             in 'base\UDraw.pas',
+   URecord           in 'base\URecord.pas',

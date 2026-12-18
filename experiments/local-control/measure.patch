@@ -1,0 +1,37 @@
+--- a/src/base/UMain.pas
++++ b/src/base/UMain.pas
+@@ -338,6 +338,9 @@
+ 
+ procedure MainLoop;
+ var
++  Frames: array[0..16383] of QWord;
++  Samples: integer = 0;
++  InSong: boolean = false;
+   Delay:            integer;
+   TicksCurrent:     cardinal;
+   TicksBeforeFrame: cardinal;
+@@ -356,6 +359,24 @@
+     try
+     begin
+       TicksBeforeFrame := SDL_GetTicks;
++      if (Display.CurrentScreen = @ScreenSing) and not Assigned(Display.NextScreen) then
++      begin
++        if Samples <= High(Frames) then
++        begin
++          Frames[Samples] := SDL_GetPerformanceCounter;
++          Inc(Samples);
++        end;
++        InSong := true;
++      end
++      else if InSong then
++      begin
++        WriteLn(StdErr, 'frames ', SDL_GetPerformanceFrequency, ' ', Samples);
++        for I := 1 to Samples - 1 do
++          WriteLn(StdErr, Frames[I] - Frames[I-1]);
++        Flush(StdErr);
++        InSong := false;
++        Samples := 0;
++      end;
+ 
+       // keyboard/mouse/joystick events
+       CheckEvents;
