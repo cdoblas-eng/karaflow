@@ -4,9 +4,12 @@
 
 """Start and supervise the local Karaflow session on macOS."""
 import argparse
+import fcntl
 from ipaddress import IPv4Address, IPv4Network
+import os
 from pathlib import Path
 import platform
+import re
 import select
 import signal
 import subprocess
@@ -17,7 +20,43 @@ ROOT = Path(__file__).resolve().parent
 USDX = ROOT / 'UltraStar Deluxe.app/Contents/MacOS/ultrastardx'
 LIB = ROOT / 'lib'
 WEB = LIB / 'karaflow-web'
+SESSION_LOCK = Path.home() / 'Library/Application Support/Karaflow/session.lock'
 LAN_NETWORKS = tuple(IPv4Network(value) for value in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+LAUNCHER_COMMAND = re.compile(r'^\S+/(?:Python|python3(?:\.\d+)?) -Bu (/.+?/karaflow\.py)(?: |$)')
+
+
+def acquire_session_lock(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def legacy_session_running():
+    listing = subprocess.check_output(['/bin/ps', '-axww', '-o', 'uid=,pid=,command='],
+                                      text=True, timeout=3)
+    for line in listing.splitlines():
+        fields = line.split(maxsplit=2)
+        if len(fields) != 3 or fields[0] != str(os.getuid()) or fields[1] == str(os.getpid()):
+            continue
+        match = LAUNCHER_COMMAND.match(fields[2])
+        if not match:
+            continue
+        launcher = Path(match[1])
+        if not (launcher.parent / 'Karaflow.command').is_file():
+            continue
+        try:
+            source = launcher.read_text(encoding='utf-8')
+        except OSError:
+            continue
+        if 'def acquire_session_lock(' not in source:
+            return True
+    return False
+
+
+def exit_session(_signal, _frame):
+    raise KeyboardInterrupt
 
 
 def wifi_address():
@@ -91,6 +130,23 @@ def main():
     if args.guest_address and not any(args.guest_address in net for net in LAN_NETWORKS):
         parser.error('--guest-address debe ser una IPv4 privada de la LAN')
 
+    signal.signal(signal.SIGTERM, exit_session)
+    signal.signal(signal.SIGHUP, exit_session)
+    try:
+        SESSION_LOCK.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        with SESSION_LOCK.open('a') as lock:
+            if not acquire_session_lock(lock) or legacy_session_running():
+                print('Karaflow ya está abierto. Usa el panel de la sesión en curso.', flush=True)
+                return 0
+            return run_session(args, version, lock.fileno())
+    except KeyboardInterrupt:
+        return 0
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f'Karaflow: {error}', file=sys.stderr)
+        return 1
+
+
+def run_session(args, version, lock_fd):
     print(f'Karaflow {version} · Mac ARM64', flush=True)
     python = [sys.executable, '-Bu']
     game_args = python + [str(LIB / 'local-control/control.py'), 'launch', str(USDX), '--quiet-ui']
@@ -102,7 +158,8 @@ def main():
     game = web = None
     try:
         address = None if args.host_only else str(args.guest_address) if args.guest_address else wifi_address()
-        game = subprocess.Popen(game_args, stdout=subprocess.PIPE, text=True, start_new_session=True)
+        game = subprocess.Popen(game_args, stdout=subprocess.PIPE, text=True, start_new_session=True,
+                                pass_fds=(lock_fd,))
         profile = Path(read_startup(game, 'USDX', 30))
         print(f'Perfil aislado: {profile}', flush=True)
         wait_for_adapter(game, profile)
@@ -111,7 +168,8 @@ def main():
             web_args += ['--suggestions-db', str(args.suggestions_db.expanduser())]
         if address:
             web_args += ['--guest-address', address, '--guest-port', '0']
-        web = subprocess.Popen(web_args, stdout=subprocess.PIPE, text=True, start_new_session=True)
+        web = subprocess.Popen(web_args, stdout=subprocess.PIPE, text=True, start_new_session=True,
+                               pass_fds=(lock_fd,))
         panel = read_startup(web, 'El panel local', 80)
         if not panel.startswith('http://127.0.0.1:'):
             raise RuntimeError('El servidor no devolvió la dirección del panel')
@@ -125,14 +183,11 @@ def main():
         if game.returncode is not None:
             return game.returncode
         raise RuntimeError('El servidor web se cerró durante la sesión')
-    except KeyboardInterrupt:
-        return 0
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f'Karaflow: {error}', file=sys.stderr)
-        return 1
     finally:
-        stop_process(web)
-        stop_process(game)
+        try:
+            stop_process(web)
+        finally:
+            stop_process(game)
 
 
 if __name__ == '__main__':

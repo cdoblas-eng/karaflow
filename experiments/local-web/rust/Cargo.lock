@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "karaflow-web"
-version = "0.3.1-dev"
+version = "0.3.2-dev"
 dependencies = [
  "axum",
  "base64",
