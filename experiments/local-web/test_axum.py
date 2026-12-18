@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
+"""Exercise the compiled Axum server over HTTP and a double of the USDX wire."""
+import argparse
+from contextlib import contextmanager
+import http.client
+import json
+from pathlib import Path
+import signal
+import socketserver
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+
+from suggestions import Suggestions
+from test_server import serve
+
+
+class Wire(socketserver.StreamRequestHandler):
+    def handle(self):
+        if self.rfile.readline() != b'auth ' + self.server.token.encode() + b'\n':
+            return
+        self.wfile.write(b'ok 1\n')
+        for line in self.rfile:
+            message = line.decode().split()
+            if message == ['status']:
+                self.wfile.write(f'state {self.server.state} catalog fixture\n'.encode())
+            elif message == ['catalog', 'fixture']:
+                payload = self.server.catalog
+                self.wfile.write(f'catalog fixture {len(payload)}\n'.encode() + payload)
+            elif message[0:1] == ['start']:
+                _, request, _ = message
+                run = self.server.starts.setdefault(request, len(self.server.starts) + 1)
+                if self.server.lose_response:
+                    self.server.lose_response = False
+                    return
+                self.wfile.write(f'accepted {run}\n'.encode())
+
+
+def call(origin, path, body=None, token=None, **extra):
+    headers = {'Origin': origin, 'Content-Type': 'application/json', **extra}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    connection = http.client.HTTPConnection(origin.removeprefix('http://'), timeout=5)
+    try:
+        connection.request('GET' if body is None else 'POST', path,
+                           None if body is None else json.dumps(body), headers)
+        with connection.getresponse() as response:
+            data = response.read()
+            if response.headers['Content-Type'].startswith('application/json'):
+                data = json.loads(data)
+            return response.status, data
+    finally:
+        connection.close()
+
+
+@contextmanager
+def web(binary, profile, address):
+    command = [binary, str(profile), '--port', '0', '--suggestions-db', str(profile / 'suggestions.sqlite3')]
+    if address:
+        command += ['--guest-address', address, '--guest-port', '0']
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
+        try:
+            origin = process.stdout.readline().strip()
+            assert origin.startswith('http://127.0.0.1:')
+            yield origin
+        finally:
+            process.send_signal(signal.SIGINT)
+            assert process.wait(timeout=10) == 0
+            assert not (profile / 'lobby.json').exists()
+    try:
+        call(origin, '/')
+    except ConnectionRefusedError:
+        pass
+    else:
+        raise AssertionError('El proceso dejó abierto el panel del anfitrión')
+
+
+def wait_until(read, predicate, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = read()
+        if predicate(value):
+            return value
+        time.sleep(.15)
+    raise AssertionError(f'No se observó el cambio: {value}')
+
+
+def run(binary, address):
+    with TemporaryDirectory() as directory:
+        profile = Path(directory)
+        old_db = Suggestions(profile / 'suggestions.sqlite3')
+        old_db.add('Canción nueva', 'Beyoncé', 'token-de-la-version-anterior')
+        with serve(socketserver.TCPServer(('127.0.0.1', 0), Wire)) as wire:
+            wire.token = 'a' * 64
+            wire.state = 'ready 0 - 0 0 -'
+            wire.lose_response = True
+            wire.starts = {}
+            rows = [
+                {'id': f'v{index}', 'title': f'Gemelas {index}', 'artist': 'Marta Sánchez', 'genre': 'Pop',
+                 'language': 'Spanish', 'duet': index % 2 == 0, 'year': 1996}
+                for index in range(8)
+            ]
+            wire.catalog = json.dumps(rows).encode()
+            (profile / 'session').write_text(json.dumps([wire.server_address[1], wire.token]))
+            with web(binary, profile, address) as host:
+                assert call(host, '/api/status', Host='invalid.test')[0] == 400
+                state = call(host, '/api/status')[1]
+                assert state['catalogCount'] == 8 and state['catalog'] == []
+                assert len(call(host, '/api/catalog')[1]['songs']) == 8
+                before = call(host, '/api/suggestions')[1]['suggestions'][0]
+                assert before['votes'] == 1 and before['state'] == 'pending'
+                guest, invite = state['inviteUrl'].split('/#')
+                assert call(host, state['inviteQr'])[1].startswith(b'\x89PNG\r\n\x1a\n')
+                assert call(guest, state['inviteQr'])[0] == 404
+                assert call(guest, '/api/catalog')[0] == 401
+                token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                assert call(guest, '/api/catalog?offset=5', token=token)[1]['pageSize'] == 5
+                assert len(call(guest, '/api/catalog?offset=5', token=token)[1]['songs']) == 3
+                assert call(guest, '/api/catalog?q=sanchez&format=duo&decade=1990s&language=espanol',
+                            token=token)[1]['total'] == 4
+                assert call(guest, '/api/catalog?q=%FF', token=token)[0] == 400
+                assert call(guest, '/api/suggestions')[0] == 403
+                assert call(guest, '/api/suggestions', {'title': 'cancion nueva', 'artist': 'BEYONCE'}, token)[0] == 201
+                updated = call(host, '/api/suggestions')[1]['suggestions'][0]
+                assert updated['id'] == before['id'] and updated['votes'] == 2
+                assert call(host, '/api/suggestions/review', {'id': updated['id'], 'state': 'shortlisted'})[0] == 200
+                a = {'instance': state['instance'], 'requestId': 'one', 'songId': 'v0'}
+                b = dict(a, requestId='two', songId='v1')
+                assert call(guest, '/api/start', a, token)[0] == 403
+                created, result = call(guest, '/api/queue', a, token)
+                assert created == 201
+                turn = {'turnId': result['turn']['id']}
+                assert call(guest, '/api/queue', a, token) == (200, result)
+                second_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                assert call(guest, '/api/queue', a, second_token)[1]['code'] == 'already-queued'
+                created, second = call(guest, '/api/queue', b, second_token)
+                assert created == 201
+                assert call(host, '/api/queue/start', {'turnId': second['turn']['id']})[1]['code'] == 'not-head'
+                assert call(host, '/api/autoplay', {'enabled': True})[0] == 200
+                assert call(host, '/api/queue/start', turn) == (503, {'code': 'start-unconfirmed'})
+                assert call(host, '/api/queue/start', turn)[1]['runId'] == 1
+                assert len(wire.starts) == 1
+                wire.state = 'results 0 - 0 1 natural'
+                def status():
+                    return call(host, '/api/status')[1]
+                state = wait_until(status, lambda state: len(state['queue']) == 1)
+                assert state['autoplay']['seconds'] is None
+                wire.state = 'lobby 0 - 0 1 natural'
+                wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
+                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                assert state['queue'][0]['runId'] == 2
+                wire.state = 'lobby 0 - 0 2 natural'
+                wait_until(status, lambda state: not state['queue'])
+                assert len(wire.starts) == 2
+            with web(binary, profile, None) as host:
+                assert call(host, '/api/suggestions')[1]['suggestions'][0]['state'] == 'shortlisted'
+                assert call(host, '/api/status')[1]['last']['runId'] == 2
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary')
+    parser.add_argument('guest_address', help='IPv4 privada activa de esta máquina')
+    args = parser.parse_args()
+    run(args.binary, args.guest_address)
+    print('Axum: catálogo, roles, FIFO, reintento, avance, persistencia y cierre verificados.')

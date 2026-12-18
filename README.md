@@ -6,14 +6,16 @@ La primera versión se probó en un Mac M1. La [guía de macOS](release/macos/LE
 
 La primera publicación de referencia es [Karaflow 0.2.1](https://github.com/cdoblas-eng/karaflow/releases/tag/v0.2.1). La [ficha de la versión](docs/releases/0.2.1.md) explica cómo generar el paquete localmente en un Mac con Apple Silicon.
 
+La versión de desarrollo usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
+
 ## Construcción y pruebas
 
-Los scripts usan una copia aislada de la revisión de USDX indicada en el [aviso de licencias](LICENCIAS.md). El empaquetado para Mac necesita las [dependencias de compilación](docs/research/00-baseline.md) instaladas.
+Los scripts usan una copia aislada de la revisión de USDX indicada en el [aviso de licencias](LICENCIAS.md). Para empaquetar la versión de desarrollo en Mac, instala Rust con Cargo y las [dependencias de compilación de USDX](docs/research/00-baseline.md).
 
 ```sh
 git clone https://github.com/UltraStar-Deluxe/USDX.git ../USDX
 sh release/macos/package.sh ../USDX
-python3 -B experiments/local-web/test_server.py -v
+cargo build --locked --manifest-path experiments/local-web/rust/Cargo.toml
 ```
 
 El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. La biblioteca de canciones del usuario se configura en el Mac que ejecuta Karaflow.

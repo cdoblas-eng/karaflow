@@ -7,26 +7,30 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <title>Karaflow · Pide una canción</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/guest.css">
   <script defer src="/catalog.js"></script>
   <script defer src="/guest.js"></script>
 </head>
 <body>
-  <main class="guest-shell">
+  <main class="guest-shell" data-view="library">
     <header>
       <p class="label">KARAFLOW</p>
-      <h1>Pide una canción</h1>
-      <a id="guest-queue-link" href="#guest-queue-title">Ver cola</a>
+      <h1>¿Qué cantamos?</h1>
       <p id="guest-notice" role="status">Conectando…</p>
     </header>
+    <nav class="guest-tabs" aria-label="Navegación de invitados">
+      <a id="guest-library-link" href="#guest-catalog-title" aria-current="page">Buscar</a>
+      <a id="guest-queue-link" href="#guest-queue-title">Cola</a>
+    </nav>
     <section class="guest-library" aria-labelledby="guest-catalog-title">
       <h2 id="guest-catalog-title">Canciones</h2>
       <div id="catalog-search" hidden>
         <div class="guest-search-row">
-          <input id="song-query" type="search" aria-label="Buscar por título o artista" maxlength="96" placeholder="Título o artista">
+          <input id="song-query" type="search" aria-label="Buscar por título o artista" maxlength="96" placeholder="Título o artista" enterkeyhint="search">
           <button id="guest-filters-button" type="button" aria-expanded="false" aria-controls="guest-filters">Filtros</button>
         </div>
         <div id="guest-filters" class="catalog-filters" hidden>
@@ -70,7 +74,7 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
       </details>
     </section>
     <section class="guest-upcoming" aria-labelledby="guest-queue-title">
-      <h2 id="guest-queue-title" tabindex="-1">Cola</h2>
+      <h2 id="guest-queue-title" tabindex="-1">Cola de canciones</h2>
       <p id="guest-countdown" class="countdown" hidden></p>
       <ol id="guest-queue"></ol>
       <p id="guest-empty">Todavía no hay peticiones.</p>

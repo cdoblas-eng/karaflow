@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright (c) 2026 cdoblas-eng
+// https://polyformproject.org/licenses/noncommercial/1.0.0
+
+use crate::{
+    catalog::{self, Search, Song},
+    engine::{End, Engine, Snapshot, Start},
+};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use rand::{RngCore, rngs::OsRng};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use subtle::ConstantTimeEq;
+
+pub type Reply = (u16, Value);
+const LOBBY_WAIT: Duration = Duration::from_secs(10);
+
+pub fn code(status: u16, error: &str) -> Reply {
+    (status, json!({"code": error}))
+}
+
+fn secret<const N: usize>() -> [u8; N] {
+    let mut buffer = [0; N];
+    OsRng.fill_bytes(&mut buffer);
+    buffer
+}
+
+fn token() -> String {
+    URL_SAFE_NO_PAD.encode(secret::<24>())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Turn {
+    id: String,
+    #[serde(skip)]
+    guest: String,
+    #[serde(skip)]
+    instance: String,
+    song: Song,
+    phase: String,
+    run_id: u64,
+}
+
+struct Advance {
+    turn: String,
+    instance: String,
+    run_id: u64,
+    expires: Instant,
+    deadline: Option<Instant>,
+}
+
+pub struct Room {
+    engine: Engine,
+    snapshot: Option<Snapshot>,
+    last_read: Option<Instant>,
+    invite: String,
+    invite_url: Option<String>,
+    guests: HashMap<String, Option<Instant>>,
+    requests: HashMap<(String, String), String>,
+    turns: HashMap<String, Turn>,
+    queue: VecDeque<String>,
+    last_turn: Option<String>,
+    direct_run: Option<(String, u64)>,
+    auto_enabled: bool,
+    advance: Option<Advance>,
+    auto_issue: Option<String>,
+}
+
+impl Room {
+    pub fn new(engine: Engine, guest_origin: Option<String>) -> Self {
+        let invite = token();
+        let invite_url = guest_origin.map(|origin| format!("{origin}/#{invite}"));
+        Self {
+            engine,
+            snapshot: None,
+            last_read: None,
+            invite,
+            invite_url,
+            guests: HashMap::new(),
+            requests: HashMap::new(),
+            turns: HashMap::new(),
+            queue: VecDeque::new(),
+            last_turn: None,
+            direct_run: None,
+            auto_enabled: false,
+            advance: None,
+            auto_issue: None,
+        }
+    }
+
+    pub fn invite_url(&self) -> Option<&str> {
+        self.invite_url.as_deref()
+    }
+
+    pub fn join(&mut self, invite: &str) -> Reply {
+        if !bool::from(self.invite.as_bytes().ct_eq(invite.as_bytes())) {
+            return code(403, "invalid-invite");
+        }
+        if self.guests.len() >= 32 {
+            return code(429, "guest-limit");
+        }
+        let token = token();
+        self.guests.insert(token.clone(), None);
+        (201, json!({ "token": token }))
+    }
+
+    pub fn is_guest(&self, token: &str) -> bool {
+        self.guests.contains_key(token)
+    }
+
+    fn refresh(&mut self, force: bool) -> Option<Snapshot> {
+        if force
+            || self
+                .last_read
+                .is_none_or(|last| last.elapsed() >= Duration::from_millis(500))
+        {
+            self.snapshot = self.engine.status().ok();
+            self.last_read = Some(Instant::now());
+        }
+        let snapshot = self.snapshot.clone();
+        if let Some(state) = &snapshot {
+            self.reconcile(state);
+        } else if self.advance.is_some() {
+            self.stop_advance(Some("engine-unavailable"));
+        }
+        snapshot
+    }
+
+    fn reconcile(&mut self, state: &Snapshot) {
+        let mut closed = None;
+        for id in self.queue.clone() {
+            let turn = self.turns.get_mut(&id).unwrap();
+            let cause = if turn.instance != state.instance {
+                if matches!(turn.phase.as_str(), "playing" | "starting") {
+                    Some("interrupted")
+                } else {
+                    turn.phase = "stale".into();
+                    None
+                }
+            } else if turn.phase == "playing" {
+                match &state.last {
+                    Some(last) if last.run_id == turn.run_id => {
+                        if last.cause == "natural" {
+                            closed = Some((turn.instance.clone(), turn.run_id));
+                        }
+                        Some(last.cause.as_str())
+                    }
+                    Some(last) if last.run_id > turn.run_id => Some("unknown"),
+                    _ => None,
+                }
+            } else {
+                if turn.phase == "waiting"
+                    && !state.catalog.iter().any(|song| song.id == turn.song.id)
+                {
+                    turn.phase = "stale".into();
+                }
+                None
+            };
+            if let Some(cause) = cause {
+                self.finish(&id, cause);
+            }
+        }
+        if let Some(plan) = &self.advance
+            && self
+                .head()
+                .is_none_or(|turn| turn.id != plan.turn || turn.phase != "waiting")
+        {
+            self.stop_advance(Some("state-changed"));
+        }
+        if let Some((instance, run_id)) = &self.direct_run {
+            let ended = state
+                .last
+                .as_ref()
+                .is_some_and(|last| last.run_id >= *run_id);
+            if state.instance != *instance || ended {
+                if state.instance == *instance
+                    && state
+                        .last
+                        .as_ref()
+                        .is_some_and(|last| last.run_id == *run_id && last.cause == "natural")
+                {
+                    closed = self.direct_run.clone();
+                }
+                self.direct_run = None;
+            }
+        }
+        if let Some((instance, run_id)) = closed
+            && self.auto_enabled
+            && let Some(head) = self.head().filter(|turn| turn.phase == "waiting")
+        {
+            self.advance = Some(Advance {
+                turn: head.id.clone(),
+                instance,
+                run_id,
+                expires: Instant::now() + Duration::from_secs(18),
+                deadline: None,
+            });
+            self.auto_issue = None;
+        }
+    }
+
+    fn head(&self) -> Option<&Turn> {
+        self.queue.front().and_then(|id| self.turns.get(id))
+    }
+
+    fn finish(&mut self, id: &str, phase: &str) {
+        self.turns.get_mut(id).unwrap().phase = phase.to_owned();
+        self.queue.retain(|entry| entry != id);
+        self.last_turn = Some(id.to_owned());
+    }
+
+    fn stop_advance(&mut self, reason: Option<&str>) {
+        self.advance = None;
+        self.auto_issue = reason.map(str::to_owned);
+    }
+
+    pub fn set_auto(&mut self, enabled: bool) -> Reply {
+        self.refresh(false);
+        if self.auto_enabled != enabled {
+            self.auto_enabled = enabled;
+            self.stop_advance(None);
+        }
+        (200, json!({"enabled": enabled}))
+    }
+
+    pub fn tick(&mut self) {
+        if !self.auto_enabled
+            || !(self.advance.is_some()
+                || self.direct_run.is_some()
+                || self.head().is_some_and(|turn| turn.phase == "playing"))
+        {
+            return;
+        }
+        let Some(state) = self.refresh(false) else {
+            return;
+        };
+        let Some(plan) = &mut self.advance else {
+            return;
+        };
+        if state.instance != plan.instance
+            || state.active.is_some()
+            || !state
+                .last
+                .is_some_and(|last| last.run_id == plan.run_id && last.cause == "natural")
+        {
+            self.stop_advance(Some("state-changed"));
+            return;
+        }
+        let now = Instant::now();
+        if now >= plan.expires {
+            self.stop_advance(Some("selector-unavailable"));
+            return;
+        }
+        let in_lobby = state.phase == "ready" && state.screen == Some("lobby");
+        match plan.deadline {
+            None if in_lobby => {
+                let deadline = now + LOBBY_WAIT;
+                plan.deadline = Some(deadline);
+                plan.expires = deadline + Duration::from_secs(3);
+            }
+            Some(_) if !in_lobby => self.stop_advance(Some("state-changed")),
+            Some(deadline) if now >= deadline => {
+                let turn = plan.turn.clone();
+                self.stop_advance(None);
+                let (_, response) = self.start_turn(&turn);
+                if let Some(reason) = response["code"].as_str().filter(|code| *code != "accepted") {
+                    self.stop_advance(Some(reason));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn seconds(&self) -> Option<u64> {
+        self.advance.as_ref()?.deadline.map(|deadline| {
+            deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis()
+                .div_ceil(1000) as u64
+        })
+    }
+
+    pub fn status(&mut self, host: bool) -> Reply {
+        let state = self.refresh(false);
+        if state.is_none() && self.invite_url.is_none() {
+            return code(503, "engine-unavailable");
+        }
+        let mut data = state
+            .as_ref()
+            .map(|state| serde_json::to_value(state).unwrap())
+            .unwrap_or_else(
+                || json!({"instance": null, "phase": "offline", "active": null, "last": null}),
+            );
+        data["catalog"] = match &state {
+            Some(state) if state.catalog_revision.is_none() => json!(state.catalog),
+            Some(state) => {
+                data["catalogCount"] = json!(state.catalog.len());
+                json!([])
+            }
+            None => json!([]),
+        };
+        data["queue"] = json!(
+            self.queue
+                .iter()
+                .map(|id| &self.turns[id])
+                .collect::<Vec<_>>()
+        );
+        data["lastTurn"] = json!(self.last_turn.as_ref().map(|id| &self.turns[id]));
+        data["autoplay"] = json!({"enabled": self.auto_enabled, "seconds": self.seconds(),
+            "next": self.advance.as_ref().and_then(|_| self.head()).map(|turn| &turn.song)});
+        if host {
+            data["autoplay"]["issue"] = json!(self.auto_issue);
+            if let Some(url) = self.invite_url() {
+                data["inviteUrl"] = json!(url);
+            }
+        }
+        (200, data)
+    }
+
+    pub fn search(&mut self, search: &Search, guest: bool) -> Reply {
+        let Some(state) = self.refresh(false) else {
+            return code(503, "engine-unavailable");
+        };
+        let mut page = catalog::search(&state.catalog, search, if guest { 5 } else { 24 });
+        page["instance"] = json!(state.instance);
+        page["catalogRevision"] = json!(state.catalog_revision);
+        (200, page)
+    }
+
+    pub fn enqueue(&mut self, guest: &str, request: &str, instance: &str, song: &str) -> Reply {
+        let key = (guest.to_owned(), request.to_owned());
+        if let Some(id) = self.requests.get(&key) {
+            let turn = &self.turns[id];
+            if turn.instance != instance || turn.song.id != song {
+                return code(409, "conflict");
+            }
+            return (200, json!({"turn": turn}));
+        }
+        if let Some(turn) = self.queue.iter().map(|id| &self.turns[id]).find(|turn| {
+            turn.instance == instance
+                && turn.song.id == song
+                && matches!(turn.phase.as_str(), "waiting" | "starting" | "playing")
+        }) {
+            return (409, json!({"code": "already-queued", "turn": turn}));
+        }
+        let Some(last) = self.guests.get_mut(guest) else {
+            return code(401, "guest-required");
+        };
+        if last.is_some_and(|sent| sent.elapsed() < Duration::from_millis(350)) {
+            return code(429, "slow-down");
+        }
+        *last = Some(Instant::now());
+        if self.requests.len() >= 128
+            || self.queue.len() >= 24
+            || self
+                .queue
+                .iter()
+                .filter(|id| self.turns[*id].guest == guest)
+                .count()
+                >= 4
+        {
+            return code(429, "queue-limit");
+        }
+        let Some(state) = self.refresh(true) else {
+            return code(503, "engine-unavailable");
+        };
+        if state.instance != instance {
+            return code(409, "stale-instance");
+        }
+        let Some(song) = state.catalog.iter().find(|row| row.id == song) else {
+            return code(404, "invalid-id");
+        };
+        let id = hex::encode(secret::<16>());
+        let turn = Turn {
+            id: id.clone(),
+            guest: guest.to_owned(),
+            instance: instance.to_owned(),
+            song: song.clone(),
+            phase: "waiting".into(),
+            run_id: 0,
+        };
+        let response = json!({"turn": turn});
+        self.turns.insert(id.clone(), turn);
+        self.requests.insert(key, id.clone());
+        self.queue.push_back(id);
+        (201, response)
+    }
+
+    pub fn start_turn(&mut self, turn_id: &str) -> Reply {
+        let state = self.refresh(true);
+        let turn = self.turns.get(turn_id);
+        if turn.is_some_and(|turn| turn.run_id != 0) {
+            return (
+                200,
+                json!({"code": "accepted", "runId": turn.unwrap().run_id}),
+            );
+        }
+        let Some(turn) = turn.filter(|turn| self.queue.front() == Some(&turn.id)) else {
+            return code(409, "not-head");
+        };
+        let Some(state) = state else {
+            return code(
+                503,
+                if turn.phase == "starting" {
+                    "start-unconfirmed"
+                } else {
+                    "engine-unavailable"
+                },
+            );
+        };
+        if turn.phase == "stale" {
+            return code(409, "stale-turn");
+        }
+        if turn.phase == "waiting" && state.phase != "ready" {
+            return code(409, "not-ready");
+        }
+        self.stop_advance(None);
+        let turn = self.turns.get_mut(turn_id).unwrap();
+        turn.phase = "starting".into();
+        let Ok(start) = self.engine.start(&turn.id, &turn.song.id, &turn.instance) else {
+            return code(503, "start-unconfirmed");
+        };
+        self.last_read = None;
+        turn.phase = match start.code.as_str() {
+            "accepted" => {
+                turn.run_id = start.run_id;
+                "playing"
+            }
+            "invalid-id" | "stale-instance" => "stale",
+            _ => "waiting",
+        }
+        .into();
+        start_reply(start)
+    }
+
+    pub fn direct_start(&mut self, request: &str, song: &str, instance: &str) -> Reply {
+        let state = self.refresh(false);
+        if !self.queue.is_empty() {
+            return code(409, "queue-first");
+        }
+        let result = self.engine.start(request, song, instance);
+        self.last_read = None;
+        let Ok(start) = result else {
+            return code(503, "start-unconfirmed");
+        };
+        let last = state
+            .filter(|state| state.instance == instance)
+            .and_then(|state| state.last);
+        if start.code == "accepted" && last.is_none_or(|last| start.run_id > last.run_id) {
+            self.direct_run = Some((instance.to_owned(), start.run_id));
+        }
+        start_reply(start)
+    }
+
+    pub fn discard(&mut self, id: &str) -> Reply {
+        self.refresh(false);
+        if self
+            .head()
+            .is_none_or(|turn| turn.id != id || turn.phase != "stale")
+        {
+            return code(409, "not-stale");
+        }
+        self.finish(id, "discarded");
+        code(200, "discarded")
+    }
+
+    pub fn lobby(&mut self, qr: &str) -> Value {
+        let state = self.refresh(false);
+        let rows: Vec<_> = self
+            .queue
+            .iter()
+            .map(|id| &self.turns[id])
+            .filter(|turn| matches!(turn.phase.as_str(), "waiting" | "starting"))
+            .take(5)
+            .map(|turn| {
+                let short = |value: &str| value.chars().take(240).collect::<String>();
+                json!({"title": short(&turn.song.title), "artist": short(&turn.song.artist),
+                       "variant": short(&turn.song.variant)})
+            })
+            .collect();
+        let idle = state
+            .as_ref()
+            .filter(|state| state.active.is_none() && self.queue.is_empty())
+            .and_then(|state| state.last.as_ref())
+            .filter(|last: &&End| last.cause == "natural")
+            .map(|last| last.run_id)
+            .unwrap_or_default();
+        let seconds = self.seconds().map(|seconds| seconds as i64).unwrap_or(-1);
+        let until = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            + 6;
+        json!({"countdown": seconds, "until": until, "idleRun": idle, "online": state.is_some(), "qr": qr, "rows": rows})
+    }
+}
+
+fn start_reply(start: Start) -> Reply {
+    if start.code == "stale-instance" {
+        return (409, json!({"code": start.code, "instance": start.instance}));
+    }
+    (
+        start.status,
+        json!({"code": start.code, "runId": start.run_id, "instance": start.instance}),
+    )
+}

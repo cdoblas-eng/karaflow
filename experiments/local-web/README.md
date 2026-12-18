@@ -1,4 +1,27 @@
-# Karaflow · Web local mínima
+# Karaflow · Web local
+
+## Servidor de desarrollo en Rust con Axum
+
+El empaquetado compila `karaflow-web` con el `Cargo.lock` de `rust/` y lo incluye en el ZIP. `Karaflow.command` arranca USDX en el perfil aislado y supervisa el servidor. El servidor usa el mismo protocolo de socket local que la v0.2.1 y conserva el esquema SQLite de sugerencias. El panel del anfitrión escucha en loopback y el acceso de invitados usa la dirección privada de la Wi‑Fi.
+
+En el móvil, la vista de invitados tiene dos pestañas para alternar entre el catálogo y la cola. Mantiene el buscador a la vista, filtros plegables y cinco filas por página. En pantallas anchas se muestran ambas secciones.
+
+Para arrancar Axum contra un perfil aislado que ya esté activo:
+
+```sh
+cargo run --locked --manifest-path experiments/local-web/rust/Cargo.toml -- \
+  /private/tmp/usdx-EJEMPLO --port 0 --guest-address "$(ipconfig getifaddr en0)" --guest-port 0
+```
+
+Para verificar la compatibilidad HTTP, compila el servidor y ejecuta la prueba con la IPv4 privada de la máquina. La prueba crea un motor simulado y una base SQLite temporal con el esquema de la versión anterior.
+
+```sh
+cargo build --locked --manifest-path experiments/local-web/rust/Cargo.toml
+python3 -B experiments/local-web/test_axum.py \
+  experiments/local-web/rust/target/debug/karaflow-web "$(ipconfig getifaddr en0)"
+```
+
+## Referencia de la implementación Python de la v0.2.1
 
 El servicio se ejecuta en un proceso separado y usa el protocolo privado del [adaptador de USDX](../local-control/README.md). Python 3.9 o posterior, HTML, CSS y JavaScript del navegador. Los recursos se sirven desde el propio proceso. El panel del anfitrión se limita a `127.0.0.1`. Los invitados tienen un acceso separado y opcional en la LAN.
 

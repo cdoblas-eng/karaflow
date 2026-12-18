@@ -30,7 +30,8 @@ from control import Client
 KEY = re.compile(r'[A-Za-z0-9_-]{1,48}')
 MAX_BODY = 512
 HOST_ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript')}
-GUEST_ASSETS = {'/': ('guest.html', 'text/html'), '/guest.js': ('guest.js', 'text/javascript')}
+GUEST_ASSETS = {'/': ('guest.html', 'text/html'), '/guest.js': ('guest.js', 'text/javascript'),
+                '/guest.css': ('guest.css', 'text/css')}
 PRIVATE_LAN = [IPv4Network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
 HOST_POSTS = {'/api/start', '/api/queue/start', '/api/queue/discard', '/api/autoplay', '/api/suggestions/review'}
 GUEST_POSTS = {'/api/join', '/api/queue', '/api/suggestions'}

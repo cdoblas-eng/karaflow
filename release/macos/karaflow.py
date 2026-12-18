@@ -16,6 +16,7 @@ import time
 ROOT = Path(__file__).resolve().parent
 USDX = ROOT / 'UltraStar Deluxe.app/Contents/MacOS/ultrastardx'
 LIB = ROOT / 'lib'
+WEB = LIB / 'karaflow-web'
 LAN_NETWORKS = tuple(IPv4Network(value) for value in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 
 
@@ -83,6 +84,8 @@ def main():
         parser.error('Se requiere Python 3.9 o posterior')
     if not USDX.is_file():
         parser.error('Falta el paquete de UltraStar Deluxe')
+    if not WEB.is_file():
+        parser.error('Falta el servidor Karaflow compilado con Axum')
     if not args.short_fixtures and not args.songs.expanduser().is_dir():
         parser.error(f'No se encontró la biblioteca. Usa --songs para indicar la carpeta: {args.songs}')
     if args.guest_address and not any(args.guest_address in net for net in LAN_NETWORKS):
@@ -103,7 +106,7 @@ def main():
         profile = Path(read_startup(game, 'USDX', 30))
         print(f'Perfil aislado: {profile}', flush=True)
         wait_for_adapter(game, profile)
-        web_args = python + [str(LIB / 'local-web/server.py'), str(profile), '--port', '0']
+        web_args = [str(WEB), str(profile), '--port', '0']
         if args.suggestions_db:
             web_args += ['--suggestions-db', str(args.suggestions_db.expanduser())]
         if address:

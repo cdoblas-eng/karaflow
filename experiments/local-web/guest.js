@@ -8,6 +8,8 @@ const notice = document.getElementById('guest-notice');
 const catalog = document.getElementById('guest-catalog');
 const queue = document.getElementById('guest-queue');
 const queueLink = document.getElementById('guest-queue-link');
+const libraryLink = document.getElementById('guest-library-link');
+const shell = document.querySelector('.guest-shell');
 const queuePages = document.getElementById('guest-queue-pages');
 const queuePrevious = document.getElementById('guest-queue-previous');
 const queueNext = document.getElementById('guest-queue-next');
@@ -55,6 +57,19 @@ const search = new CatalogSearch(route => fetch(route, {
   headers: {Authorization: 'Bearer ' + token},
 }), () => render(current));
 
+function songDetails(song) {
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = song.title;
+  const artist = document.createElement('span');
+  artist.textContent = song.artist;
+  const variant = document.createElement('span');
+  variant.className = 'song-version';
+  variant.textContent = song.variant.split(' · ').filter(part => part.toLowerCase() !== 'unknown').join(' · ');
+  info.append(title, artist, variant);
+  return info;
+}
+
 function render(state) {
   if (state?.instance !== current?.instance) queuePage = 0;
   current = state;
@@ -74,11 +89,6 @@ function render(state) {
                                .map(turn => [turn.song.id, turn.phase]));
   for (const song of songs) {
     const row = document.createElement('li');
-    const info = document.createElement('div');
-    info.textContent = song.title;
-    const detail = document.createElement('span');
-    detail.textContent = [song.artist, song.variant, ...(song.genres ?? [])].filter(Boolean).join(' · ');
-    info.append(detail);
     const button = document.createElement('button');
     button.type = 'button';
     const phase = queued.get(song.id);
@@ -93,7 +103,7 @@ function render(state) {
       pending = {instance: state.instance, requestId, songId: song.id};
       void enqueue();
     });
-    row.append(info, button);
+    row.append(songDetails(song), button);
     catalog.append(row);
   }
   retry.hidden = !pending || sending;
@@ -107,7 +117,7 @@ function renderQueue(turns) {
   const key = JSON.stringify([turns.length, queuePage, visible]);
   if (key === queueKey) return;
   queueKey = key;
-  queueLink.textContent = turns.length ? `Ver cola (${turns.length})` : 'Ver cola';
+  queueLink.textContent = turns.length ? `Cola (${turns.length})` : 'Cola';
   queuePages.hidden = pageCount <= 1;
   queuePrevious.disabled = queuePage === 0;
   queueNext.disabled = queuePage + 1 >= pageCount;
@@ -117,7 +127,11 @@ function renderQueue(turns) {
   queue.start = start + 1;
   for (const turn of visible) {
     const row = document.createElement('li');
-    row.textContent = turn.song.title + ' · ' + turn.song.variant + ' · ' + labels[turn.phase];
+    const phase = document.createElement('span');
+    phase.className = 'turn-phase';
+    phase.dataset.phase = turn.phase;
+    phase.textContent = labels[turn.phase];
+    row.append(songDetails(turn.song), phase);
     queue.append(row);
   }
 }
@@ -180,7 +194,8 @@ async function refresh() {
 }
 
 async function connect() {
-  const invite = location.hash.slice(1);
+  const fragment = location.hash;
+  const invite = [libraryLink.hash, queueLink.hash].includes(fragment) ? '' : fragment.slice(1);
   try {
     if (invite) {
       // A reload of the invitation can reuse an existing participant, if still valid.
@@ -254,4 +269,15 @@ queueNext.addEventListener('click', () => {
   queuePage += 1;
   renderQueue(current?.queue ?? []);
 });
+for (const [view, link] of [['library', libraryLink], ['queue', queueLink]]) {
+  link.addEventListener('click', event => {
+    if (!window.matchMedia('(max-width: 55.999rem)').matches) return;
+    event.preventDefault();
+    shell.dataset.view = view;
+    libraryLink.toggleAttribute('aria-current', view === 'library');
+    queueLink.toggleAttribute('aria-current', view === 'queue');
+    link.setAttribute('aria-current', 'page');
+    window.scrollTo(0, 0);
+  });
+}
 void connect();

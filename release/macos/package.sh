@@ -32,15 +32,16 @@ test "$(lipo -archs "$app/Contents/MacOS/ultrastardx")" = arm64
 stage=$(mktemp -d "$out/.karaflow-package.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 destination="$stage/$name"
-mkdir -p "$destination/lib/local-control" "$destination/lib/local-web"
+mkdir -p "$destination/lib/local-control"
+target=${CARGO_TARGET_DIR:-"$stage/target"}
+cargo build --locked --release --manifest-path "$root/experiments/local-web/rust/Cargo.toml" --target-dir "$target"
+install -m 755 "$target/release/karaflow-web" "$destination/lib/karaflow-web"
+test "$(lipo -archs "$destination/lib/karaflow-web")" = arm64
 ditto "$app" "$destination/UltraStar Deluxe.app"
 cp "$here/Karaflow.command" "$here/karaflow.py" "$here/LEEME.md" "$here/VERSION" "$destination/"
 cp "$root/LICENCIAS.md" "$destination/"
 cp -R "$root/licenses" "$destination/"
 cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
-for item in app.js catalog.js catalog.py guest.html guest.js index.html invite-qr.swift invite_qr.py lobby.py queueing.py server.py style.css suggestions.py; do
-  cp "$root/experiments/local-web/$item" "$destination/lib/local-web/"
-done
 git -C "$upstream" show "$revision:LICENSE" > "$destination/LICENSE-USDX.txt"
 git -C "$upstream" show "$revision:COPYRIGHT.txt" > "$destination/COPYRIGHT-USDX.txt"
 
@@ -49,11 +50,18 @@ git -C "$upstream" archive -o "$stage/usdx.tar" --format=tar "$revision"
 tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
 (
   cd "$stage/fuentes/USDX"
+  GIT_CEILING_DIRECTORIES=$(cd .. && pwd -P)
+  export GIT_CEILING_DIRECTORIES
   git apply "$root/experiments/local-control/usdx.patch"
   git apply "$root/experiments/local-control/lobby.patch"
   cp "$root"/experiments/local-control/ULocal*.pas src/base/
 )
-cp -R "$root/experiments/local-control" "$root/experiments/local-web" "$stage/fuentes/Karaflow/experiments/"
+cp -R "$root/experiments/local-control" "$stage/fuentes/Karaflow/experiments/"
+web_source="$stage/fuentes/Karaflow/experiments/local-web"
+mkdir -p "$web_source/rust"
+cp "$root"/experiments/local-web/*.* "$web_source/"
+cp -R "$root"/experiments/local-web/rust/Cargo.toml "$root"/experiments/local-web/rust/Cargo.lock \
+  "$root"/experiments/local-web/rust/src "$web_source/rust/"
 cp -R "$root/release" "$stage/fuentes/Karaflow/"
 cp "$root/LICENCIAS.md" "$stage/fuentes/Karaflow/"
 cp -R "$root/licenses" "$stage/fuentes/Karaflow/"

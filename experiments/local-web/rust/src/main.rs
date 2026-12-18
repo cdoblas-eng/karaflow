@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright (c) 2026 cdoblas-eng
+// https://polyformproject.org/licenses/noncommercial/1.0.0
+
+mod catalog;
+mod engine;
+mod http;
+mod room;
+mod suggestions;
+
+use clap::Parser;
+use qrcode::{Color, QrCode};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{self, Write},
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::{
+    net::TcpListener,
+    signal::unix::{SignalKind, signal},
+    sync::watch,
+};
+
+#[derive(Parser)]
+#[command(version, about = "Servidor local de Karaflow")]
+struct Args {
+    profile: PathBuf,
+    #[arg(long, default_value_t = 8765)]
+    port: u16,
+    #[arg(long)]
+    guest_address: Option<Ipv4Addr>,
+    #[arg(long, default_value_t = 8766)]
+    guest_port: u16,
+    #[arg(long)]
+    suggestions_db: Option<PathBuf>,
+}
+
+#[tokio::main]
+async fn main() {
+    if let Err(error) = run(Args::parse()).await {
+        eprintln!("Karaflow: {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let guest = if let Some(address) = args.guest_address {
+        if !address.is_private() {
+            return Err(
+                io::Error::other("--guest-address debe ser una IPv4 privada de la LAN").into(),
+            );
+        }
+        Some(TcpListener::bind((address, args.guest_port)).await?)
+    } else {
+        None
+    };
+    let host = TcpListener::bind((Ipv4Addr::LOCALHOST, args.port)).await?;
+    let guest_authority = guest
+        .as_ref()
+        .map(|listener| listener.local_addr().map(|addr| addr.to_string()))
+        .transpose()?;
+    let authority = host.local_addr()?.to_string();
+    let engine = engine::Engine::new(args.profile.clone());
+    let room = room::Room::new(
+        engine,
+        guest_authority
+            .as_ref()
+            .map(|addr| format!("http://{addr}")),
+    );
+    let qr = room
+        .invite_url()
+        .and_then(|url| qr_image(url).ok())
+        .map(Arc::new);
+    let room = Arc::new(Mutex::new(room));
+    let suggestions_path = match args.suggestions_db {
+        Some(path) => path,
+        None => suggestions::Store::default_path()?,
+    };
+    let suggestions = Arc::new(suggestions::Store::open(suggestions_path)?);
+    let site = http::Site {
+        host: true,
+        authority: authority.clone(),
+        room: room.clone(),
+        qr: qr.clone(),
+        suggestions,
+    };
+    let (stop, watch) = watch::channel(false);
+    let mut servers = tokio::task::JoinSet::new();
+    servers.spawn(serve(host, site.clone(), watch.clone()));
+    if let (Some(listener), Some(authority)) = (guest, guest_authority) {
+        servers.spawn(serve(
+            listener,
+            http::Site {
+                host: false,
+                authority,
+                qr: None,
+                ..site
+            },
+            watch.clone(),
+        ));
+    }
+    let publisher = tokio::spawn(publish(room, args.profile, qr, watch));
+    println!("http://{authority}");
+    io::stdout().flush()?;
+    tokio::select! {
+        _ = interrupt.recv() => {}
+        _ = terminate.recv() => {}
+        _ = servers.join_next() => {}
+    }
+    let _ = stop.send(true);
+    publisher.await?;
+    let _ = tokio::time::timeout(Duration::from_secs(2), servers.join_all()).await;
+    Ok(())
+}
+
+async fn serve(
+    listener: TcpListener,
+    site: http::Site,
+    mut stop: watch::Receiver<bool>,
+) -> io::Result<()> {
+    axum::serve(listener, http::router(site))
+        .with_graceful_shutdown(async move {
+            let _ = stop.wait_for(|stopped| *stopped).await;
+        })
+        .await
+}
+
+struct Publisher {
+    path: PathBuf,
+    qr: Option<Arc<http::Qr>>,
+    owns: bool,
+}
+
+impl Publisher {
+    fn update(&mut self, room: &mut room::Room) -> io::Result<()> {
+        if !self.path.join("session").is_file() {
+            return Ok(());
+        }
+        let name = self
+            .qr
+            .as_ref()
+            .map(|qr| qr.name.as_str())
+            .unwrap_or_default();
+        if !self.owns
+            && let Some(qr) = &self.qr
+        {
+            atomic(&self.path, &qr.name, &qr.png)?;
+        }
+        self.owns = true;
+        let payload = serde_json::to_vec(&room.lobby(name))?;
+        atomic(&self.path, "lobby.json", &payload)
+    }
+}
+
+impl Drop for Publisher {
+    fn drop(&mut self) {
+        if self.owns {
+            let _ = std::fs::remove_file(self.path.join("lobby.json"));
+            if let Some(qr) = &self.qr {
+                let _ = std::fs::remove_file(self.path.join(&qr.name));
+            }
+        }
+    }
+}
+
+async fn publish(
+    room: Arc<Mutex<room::Room>>,
+    profile: PathBuf,
+    qr: Option<Arc<http::Qr>>,
+    mut stop: watch::Receiver<bool>,
+) {
+    let mut pub_state = Publisher {
+        path: profile,
+        qr,
+        owns: false,
+    };
+    let mut last_publish = None::<Instant>;
+    let mut timer = tokio::time::interval(Duration::from_millis(250));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = stop.changed() => break,
+            _ = timer.tick() => {
+                let room = room.clone();
+                let should_publish = last_publish.is_none_or(|last| last.elapsed() >= Duration::from_secs(1));
+                let result = tokio::task::spawn_blocking(move || {
+                    let mut room = room.lock().unwrap();
+                    room.tick();
+                    if should_publish {
+                        let _ = pub_state.update(&mut room);
+                    }
+                    pub_state
+                }).await;
+                let Ok(state) = result else { break; };
+                pub_state = state;
+                if should_publish { last_publish = Some(Instant::now()); }
+            }
+        }
+    }
+}
+
+fn atomic(path: &Path, name: &str, data: &[u8]) -> io::Result<()> {
+    let mut file = tempfile::Builder::new()
+        .prefix(".lobby-")
+        .tempfile_in(path)?;
+    file.write_all(data)?;
+    file.persist(path.join(name))?;
+    Ok(())
+}
+
+fn qr_image(invite: &str) -> Result<http::Qr, Box<dyn std::error::Error>> {
+    let code = QrCode::new(invite)?;
+    let modules = code.width();
+    let scale = 6;
+    let size = (modules + 8) * scale;
+    let colors = code.to_colors();
+    let mut pixels = vec![255; size * size];
+    for y in 0..modules {
+        for x in 0..modules {
+            if colors[y * modules + x] != Color::Dark {
+                continue;
+            }
+            for row in (y + 4) * scale..(y + 5) * scale {
+                let left = row * size + (x + 4) * scale;
+                pixels[left..left + scale].fill(0);
+            }
+        }
+    }
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, size as u32, size as u32);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.write_header()?.write_image_data(&pixels)?;
+    }
+    let digest = hex::encode(&Sha256::digest(invite)[..8]);
+    Ok(http::Qr {
+        name: format!("invite-{digest}.png"),
+        png,
+    })
+}
