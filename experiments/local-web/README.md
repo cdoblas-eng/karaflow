@@ -25,6 +25,14 @@ python3 -B experiments/local-web/test_axum.py \
   experiments/local-web/rust/target/debug/karaflow-web "$(ipconfig getifaddr en0)"
 ```
 
+### Validación con móvil y televisor · 18-12-2026
+
+En Karaflow `0.3.2-dev`, con Axum y la biblioteca real de 357 entradas en el Mac M1, se pidieron desde un móvil en la misma Wi‑Fi «El universo sobre mi» y «Sin ti no soy nada», ambas de Amaral. El anfitrión inició la primera y envió **Saltar y continuar**. El primer intento devolvió HTTP 409 y el reintento fue aceptado para la misma partida. USDX registró la partida 1 como `skipped`.
+
+El usuario confirmó que vio la cuenta atrás de diez segundos en el televisor y que la segunda canción empezó. Axum registró «Sin ti no soy nada» como partida 2. El registro del motor sitúa el inicio de la segunda a 10,29 s de la apertura de la pista de fondo en la sala.
+
+La partida 2 terminó con causa `natural`. Unos 5,7 s después de observar el cierre, USDX volvió a `ready` en la sala de espera. Se verificó una cola de cero turnos tanto en el panel del anfitrión como en la vista de invitados. La proyección de la sala estaba en línea y mostraba cero próximas canciones. El temporizador quedó inactivo.
+
 ## Referencia de la implementación Python de la v0.2.1
 
 El servicio se ejecuta en un proceso separado y usa el protocolo privado del [adaptador de USDX](../local-control/README.md). Python 3.9 o posterior, HTML, CSS y JavaScript del navegador. Los recursos se sirven desde el propio proceso. El panel del anfitrión se limita a `127.0.0.1`. Los invitados tienen un acceso separado y opcional en la LAN.
