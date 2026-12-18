@@ -187,7 +187,7 @@ async fn publish(
             _ = stop.changed() => break,
             _ = timer.tick() => {
                 let room = room.clone();
-                let should_publish = last_publish.is_none_or(|last| last.elapsed() >= Duration::from_secs(1));
+                let should_publish = last_publish.is_none_or(|last| last.elapsed() >= Duration::from_millis(500));
                 let result = tokio::task::spawn_blocking(move || {
                     let mut room = room.lock().unwrap();
                     room.tick();

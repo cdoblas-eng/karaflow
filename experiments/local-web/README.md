@@ -6,6 +6,10 @@ El empaquetado compila `karaflow-web` con el `Cargo.lock` de `rust/` y lo incluy
 
 En el móvil, la vista de invitados tiene dos pestañas para alternar entre el catálogo y la cola. Mantiene el buscador a la vista, filtros plegables y cinco filas por página. En pantallas anchas se muestran ambas secciones.
 
+Durante una partida, el panel del anfitrión permite **Saltar y continuar** o **Cancelar**. El salto programa un único avance para la primera petición vigente, incluso si el anfitrión tiene desactivado el avance automático general. Los diez segundos empiezan cuando USDX ya está en la sala. Allí se muestran el número de segundos y la barra de progreso. Cancelar desde el panel o pulsar Escape en USDX cierra el turno y deja la cola en espera. La preferencia general de avance se conserva.
+
+El anfitrión envía `POST /api/run/stop` con `instance`, `runId` y la acción `skip` o `cancel`. El adaptador valida la partida en el hilo del motor y conserva la primera causa de cierre. Axum espera el cierre de esa misma partida antes de programar cualquier avance. Reenviar la orden para una partida que ya cerró con esa causa confirma el cierre.
+
 Para arrancar Axum contra un perfil aislado que ya esté activo:
 
 ```sh

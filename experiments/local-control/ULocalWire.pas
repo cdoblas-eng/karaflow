@@ -12,7 +12,8 @@ type
   TKey = string[48];
   TCommand = record
     Request, Song: TKey;
-    ReturnRun: integer; // zero for start
+    ReturnRun, StopRun: integer;
+    StopCause: TKey;
   end;
   TReply = record
     Code: TKey;
@@ -100,11 +101,11 @@ const
 var
   Auth, Waiting: boolean;
   Deadline: QWord;
-  Input, Line, Req, ID: string;
+  Input, Line, Req, ID, StopCause: string;
   Output, Payload: RawByteString;
   S: TSnapshot;
   Reply: TReply;
-  LastSeen, N, I, Enabled, Offset, ReturnRun: integer;
+  LastSeen, N, I, Enabled, Offset, ReturnRun, StopRun: integer;
   Buffer: array[0..255] of byte;
 
   procedure ReadSnapshot;
@@ -207,15 +208,32 @@ begin
       else Output := 'catalog ' + ID + ' ' + IntToStr(Length(Payload)) + #10 + Payload;
       Payload := '';
     end
-    else if (Copy(Line, 1, 6) = 'start ') or (Copy(Line, 1, 7) = 'return ') then
+    else if (Copy(Line, 1, 6) = 'start ') or (Copy(Line, 1, 7) = 'return ') or
+            (Copy(Line, 1, 5) = 'skip ') or (Copy(Line, 1, 7) = 'cancel ') then
     begin
       ReturnRun := 0;
+      StopRun := 0;
+      StopCause := '';
       Req := '';
       ID := '';
       if Copy(Line, 1, 7) = 'return ' then
       begin
         ReturnRun := StrToIntDef(Copy(Line, 8, MaxLine), 0);
         if ReturnRun <= 0 then Exit;
+      end
+      else if Copy(Line, 1, 6) <> 'start ' then
+      begin
+        if Copy(Line, 1, 5) = 'skip ' then
+        begin
+          StopCause := 'skipped';
+          StopRun := StrToIntDef(Copy(Line, 6, MaxLine), 0);
+        end
+        else
+        begin
+          StopCause := 'cancelled';
+          StopRun := StrToIntDef(Copy(Line, 8, MaxLine), 0);
+        end;
+        if StopRun <= 0 then Exit;
       end
       else
       begin
@@ -232,6 +250,8 @@ begin
         Inbox.Request := Req;
         Inbox.Song := ID;
         Inbox.ReturnRun := ReturnRun;
+        Inbox.StopRun := StopRun;
+        Inbox.StopCause := StopCause;
         Slot := pending;
         Waiting := true;
       end;

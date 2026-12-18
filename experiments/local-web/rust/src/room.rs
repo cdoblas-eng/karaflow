@@ -4,7 +4,7 @@
 
 use crate::{
     catalog::{self, Search, Song},
-    engine::{End, Engine, Snapshot, Start},
+    engine::{End, Engine, Snapshot, Start, StopAction},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
@@ -47,7 +47,7 @@ struct Turn {
 struct Advance {
     turn: String,
     instance: String,
-    run_id: u64,
+    end: End,
     expires: Instant,
     deadline: Option<Instant>,
 }
@@ -143,8 +143,8 @@ impl Room {
             } else if turn.phase == "playing" {
                 match &state.last {
                     Some(last) if last.run_id == turn.run_id => {
-                        if last.cause == "natural" {
-                            closed = Some((turn.instance.clone(), turn.run_id));
+                        if matches!(last.cause.as_str(), "natural" | "skipped") {
+                            closed = Some(last.clone());
                         }
                         Some(last.cause.as_str())
                     }
@@ -177,24 +177,24 @@ impl Room {
                 .is_some_and(|last| last.run_id >= *run_id);
             if state.instance != *instance || ended {
                 if state.instance == *instance
-                    && state
-                        .last
-                        .as_ref()
-                        .is_some_and(|last| last.run_id == *run_id && last.cause == "natural")
+                    && state.last.as_ref().is_some_and(|last| {
+                        last.run_id == *run_id
+                            && matches!(last.cause.as_str(), "natural" | "skipped")
+                    })
                 {
-                    closed = self.direct_run.clone();
+                    closed = state.last.clone();
                 }
                 self.direct_run = None;
             }
         }
-        if let Some((instance, run_id)) = closed
-            && self.auto_enabled
+        if let Some(end) = closed
+            && (self.auto_enabled || end.cause == "skipped")
             && let Some(head) = self.head().filter(|turn| turn.phase == "waiting")
         {
             self.advance = Some(Advance {
                 turn: head.id.clone(),
-                instance,
-                run_id,
+                instance: state.instance.clone(),
+                end,
                 expires: Instant::now() + Duration::from_secs(18),
                 deadline: None,
             });
@@ -227,10 +227,10 @@ impl Room {
     }
 
     pub fn tick(&mut self) {
-        if !self.auto_enabled
-            || !(self.advance.is_some()
-                || self.direct_run.is_some()
-                || self.head().is_some_and(|turn| turn.phase == "playing"))
+        if self.advance.is_none()
+            && !(self.auto_enabled
+                && (self.direct_run.is_some()
+                    || self.head().is_some_and(|turn| turn.phase == "playing")))
         {
             return;
         }
@@ -242,9 +242,7 @@ impl Room {
         };
         if state.instance != plan.instance
             || state.active.is_some()
-            || !state
-                .last
-                .is_some_and(|last| last.run_id == plan.run_id && last.cause == "natural")
+            || state.last.as_ref() != Some(&plan.end)
         {
             self.stop_advance(Some("state-changed"));
             return;
@@ -453,6 +451,15 @@ impl Room {
             self.direct_run = Some((instance.to_owned(), start.run_id));
         }
         start_reply(start)
+    }
+
+    pub fn stop(&mut self, run_id: u64, instance: &str, action: StopAction) -> Reply {
+        let result = self.engine.stop(run_id, instance, action);
+        self.last_read = None;
+        match result {
+            Ok(stop) => start_reply(stop),
+            Err(_) => code(503, "stop-unconfirmed"),
+        }
     }
 
     pub fn discard(&mut self, id: &str) -> Reply {

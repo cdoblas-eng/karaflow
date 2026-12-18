@@ -4,7 +4,7 @@
 
 use crate::{
     catalog::{self, Search},
-    engine::is_hex,
+    engine::{StopAction, is_hex},
     room::{Reply, Room, code},
     suggestions::{Review, Store, Suggestion},
 };
@@ -65,6 +65,14 @@ struct Auto {
     enabled: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Stop {
+    instance: String,
+    run_id: u64,
+    action: StopAction,
+}
+
 pub fn router(site: Site) -> Router {
     let mut routes = Router::new()
         .route("/", get(asset))
@@ -80,6 +88,7 @@ pub fn router(site: Site) -> Router {
         .route("/api/join", post(post_api))
         .route("/api/queue", post(post_api))
         .route("/api/start", post(post_api))
+        .route("/api/run/stop", post(post_api))
         .route("/api/queue/start", post(post_api))
         .route("/api/queue/discard", post(post_api))
         .route("/api/autoplay", post(post_api));
@@ -326,6 +335,12 @@ fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply
             parse::<Review>(body, |review| database(site.suggestions.review(review)))
         }
         "/api/autoplay" => parse::<Auto>(body, |auto| room.set_auto(auto.enabled)),
+        "/api/run/stop" => parse::<Stop>(body, |stop| {
+            if !is_hex(&stop.instance, 32) || !(1..=i32::MAX as u64).contains(&stop.run_id) {
+                return code(400, "invalid-body");
+            }
+            room.stop(stop.run_id, &stop.instance, stop.action)
+        }),
         "/api/queue/start" | "/api/queue/discard" => parse::<Turn>(body, |turn| {
             if !is_hex(&turn.turn_id, 32) {
                 return code(400, "invalid-body");

@@ -268,7 +268,7 @@ begin
 end;
 
 function TScreenLocalLobby.Draw: boolean;
-var I, Y, QrSize, QrX, QrY: integer;
+var I, Y, QrSize, QrX, QrY, Seconds: integer;
 begin
   Poll;
   if MusicPlaying and ((GetTickCount64 >= MusicUntil) or AudioPlayback.Finished or not Online) then
@@ -287,7 +287,7 @@ begin
   end
   else
   begin
-    LabelText(44, 75, 710, 38, 'Sala de espera', 1, 1, 1);
+    LabelText(44, 75, 422, 38, 'Sala de espera', 1, 1, 1);
     LabelText(44, 139, 410, 23, 'Próximas canciones', 0.72, 0.82, 0.91);
     if RowCount = 0 then
     begin
@@ -320,9 +320,20 @@ begin
   end
   else
     LabelText(QrX, QrY + 28, 265, 19, 'Invitación no disponible', 0.72, 0.82, 0.91);
-  if Countdown > 0 then
-    LabelText(44, 521, 710, 21, UTF8String('Siguiente canción en ') + UTF8String(IntToStr(Countdown)) + ' s',
-      0.49, 0.92, 0.76);
+  if Online and (Countdown >= 0) then
+  begin
+    if InviteOnly then Y := 511 else Y := 74;
+    Seconds := Countdown;
+    if Seconds > 10 then Seconds := 10;
+    Renderer.DrawQuad(491, Y, 0, 264, 52, 0.095, 0.20, 0.20, 1);
+    if Seconds > 0 then
+    begin
+      LabelText(504, Y + 13, 144, 18, 'SIGUIENTE EN', 0.72, 0.82, 0.91);
+      LabelText(664, Y + 1, 78, 35, Format('%.2d s', [Seconds]), 0.49, 0.92, 0.76);
+      Renderer.DrawQuad(491, Y + 48, 0, 264 * Seconds / 10, 4, 0.49, 0.92, 0.76, 1);
+    end
+    else LabelText(504, Y + 12, 237, 22, 'Preparando siguiente…', 0.49, 0.92, 0.76);
+  end;
   LabelText(44, 556, 708, 17, 'Esc  Volver al selector     I  Cambiar vista', 0.72, 0.82, 0.91);
   Result := true;
 end;

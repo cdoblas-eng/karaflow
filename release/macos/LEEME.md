@@ -1,4 +1,4 @@
-# Karaflow 0.3.0-dev · Mac con Apple Silicon
+# Karaflow 0.3.1-dev · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
@@ -7,6 +7,8 @@
 5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio. Ctrl+C en la terminal cierra la sesión.
 
 El catálogo predeterminado es `~/Music/UltraStar Deluxe`. El lanzador prepara una copia para la sesión y utiliza un perfil aparte. Las peticiones se guardan en memoria durante esa sesión. Al iniciar otra sesión se crea un QR nuevo y la cola empieza vacía. La reproducción usa la salida de audio que esté configurada en macOS.
+
+Durante una partida, **Saltar y continuar** abre la sala después de los marcadores y, si hay una canción en espera, empieza ese turno tras diez segundos. La sala muestra los segundos y una barra de progreso. **Cancelar** cierra la partida y deja las peticiones en espera. La preferencia de avance automático se conserva para los siguientes turnos.
 
 En la vista de invitados, **¿No encuentras tu canción? Sugiérela** permite enviar un título y un artista para la biblioteca. En el panel del Mac, abre **Revisar sugerencias** para ver cuántas veces se pidió cada tema y marcarlo como pendiente, para incorporar o descartado. Pulsa **Actualizar** si el panel ya estaba abierto. El registro sigue disponible al reiniciar y se guarda en `~/Library/Application Support/Karaflow/suggestions.sqlite3`. La clasificación sirve para planificar incorporaciones a la biblioteca.
 

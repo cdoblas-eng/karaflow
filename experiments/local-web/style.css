@@ -45,6 +45,9 @@ button {
 button:disabled { background: #394550; color: #c1ccd7; cursor: default; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #notice { color: #fed699; }
+.run-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.run-controls[hidden] { display: none; }
+.secondary-button:not(:disabled) { background: #394550; color: #eef4fa; }
 ol { margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; }
 input:read-only { display: block; width: 100%; margin: .4rem 0; padding: .5rem; font: inherit; }
 [hidden] { display: none; }

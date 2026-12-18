@@ -3,7 +3,7 @@
 // https://polyformproject.org/licenses/noncommercial/1.0.0
 
 use crate::catalog::{self, Song};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -49,6 +49,13 @@ pub struct Start {
     pub run_id: u64,
     pub instance: String,
     pub status: u16,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StopAction {
+    Skip,
+    Cancel,
 }
 
 pub struct Engine {
@@ -163,6 +170,38 @@ impl Engine {
         };
         Ok(Start {
             code: code.clone(),
+            run_id: number(run)?,
+            instance: wire.instance,
+            status,
+        })
+    }
+
+    pub fn stop(&self, run_id: u64, instance: &str, action: StopAction) -> io::Result<Start> {
+        let mut wire = Wire::open(&self.profile)?;
+        if wire.instance != instance {
+            return Ok(Start {
+                code: "stale-instance".into(),
+                run_id: 0,
+                instance: wire.instance,
+                status: 409,
+            });
+        }
+        let verb = match action {
+            StopAction::Skip => "skip",
+            StopAction::Cancel => "cancel",
+        };
+        let reply = wire.request(&format!("{verb} {run_id}"))?;
+        let [code, run] = reply.as_slice() else {
+            return Err(invalid());
+        };
+        let (code, status) = match code.as_str() {
+            "stopped" if number::<u64>(run)? == run_id => ("stopped", 200),
+            "stale-run" | "stop-blocked" | "busy" => (code.as_str(), 409),
+            "invalid" => ("stop-unavailable", 409),
+            _ => return Err(invalid()),
+        };
+        Ok(Start {
+            code: code.into(),
             run_id: number(run)?,
             instance: wire.instance,
             status,

@@ -37,6 +37,17 @@ class Wire(socketserver.StreamRequestHandler):
                     self.server.lose_response = False
                     return
                 self.wfile.write(f'accepted {run}\n'.encode())
+            elif message[0:1] in (['skip'], ['cancel']):
+                action, run = message
+                phase, active, _, _, last, cause = self.server.state.split()
+                expected = 'skipped' if action == 'skip' else 'cancelled'
+                if last == run and cause == expected:
+                    self.wfile.write(f'stopped {run}\n'.encode())
+                elif phase != 'playing' or active != run:
+                    self.wfile.write(b'stale-run 0\n')
+                else:
+                    self.server.state = f'results 0 - 0 {run} {expected}'
+                    self.wfile.write(f'stopped {run}\n'.encode())
 
 
 def call(origin, path, body=None, token=None, **extra):
@@ -158,6 +169,37 @@ def run(binary, address):
             with web(binary, profile, None) as host:
                 assert call(host, '/api/suggestions')[1]['suggestions'][0]['state'] == 'shortlisted'
                 assert call(host, '/api/status')[1]['last']['runId'] == 2
+            with web(binary, profile, address) as host:
+                host_state = call(host, '/api/status')[1]
+                guest, invite = host_state['inviteUrl'].split('/#')
+                token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                second_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                a = {'instance': host_state['instance'], 'requestId': 'skip-first', 'songId': 'v0'}
+                b = dict(a, requestId='skip-next', songId='v1')
+                first = call(guest, '/api/queue', a, token)[1]['turn']['id']
+                second = call(guest, '/api/queue', b, second_token)[1]['turn']['id']
+                run = call(host, '/api/queue/start', {'turnId': first})[1]['runId']
+                wire.state = f'playing {run} v0 500 2 natural'
+                order = {'runId': run, 'instance': host_state['instance'], 'action': 'skip'}
+                assert call(guest, '/api/run/stop', order, token)[0] == 403
+                assert call(host, '/api/run/stop', dict(order, runId=run + 1))[1]['code'] == 'stale-run'
+                assert call(host, '/api/run/stop', order)[1]['code'] == 'stopped'
+                assert call(host, '/api/run/stop', order)[1]['code'] == 'stopped'
+                assert call(host, '/api/run/stop', dict(order, action='cancel'))[1]['code'] == 'stale-run'
+                wire.state = f'lobby 0 - 0 {run} skipped'
+                state = wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
+                assert not state['autoplay']['enabled'] and state['queue'][0]['id'] == second
+                assert state['lastTurn']['phase'] == 'skipped'
+                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                next_run = state['queue'][0]['runId']
+                wire.state = f'playing {next_run} v1 500 {run} skipped'
+                assert call(host, '/api/autoplay', {'enabled': True})[0] == 200
+                third = call(guest, '/api/queue', dict(a, requestId='cancel-next'), token)[1]['turn']['id']
+                assert call(host, '/api/run/stop', dict(order, runId=next_run, action='cancel'))[1]['code'] == 'stopped'
+                wire.state = f'lobby 0 - 0 {next_run} cancelled'
+                state = wait_until(status, lambda state: state['lastTurn']['phase'] == 'cancelled')
+                assert state['autoplay'] == {'enabled': True, 'issue': None, 'next': None, 'seconds': None}
+                assert state['queue'][0]['id'] == third and state['queue'][0]['phase'] == 'waiting'
 
 
 if __name__ == '__main__':
@@ -166,4 +208,4 @@ if __name__ == '__main__':
     parser.add_argument('guest_address', help='IPv4 privada activa de esta máquina')
     args = parser.parse_args()
     run(args.binary, args.guest_address)
-    print('Axum: catálogo, roles, FIFO, reintento, avance, persistencia y cierre verificados.')
+    print('Axum: catálogo, roles, FIFO, reintento, avance, salto, cancelación, persistencia y cierre verificados.')

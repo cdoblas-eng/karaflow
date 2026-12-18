@@ -5,7 +5,7 @@
 'use strict';
 
 const elements = Object.fromEntries(
-  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue'].map(
+  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue', 'run-controls', 'skip-run', 'cancel-run'].map(
     id => [id, document.getElementById(id)]
   )
 );
@@ -20,7 +20,7 @@ const phases = {
   offline: 'USDX no está disponible.',
 };
 const causes = {
-  natural: 'Fin natural', cancelled: 'Cancelada en USDX',
+  natural: 'Fin natural', skipped: 'Saltada', cancelled: 'Cancelada',
   error: 'Error al cargar', unknown: 'Causa desconocida',
 };
 const errors = {
@@ -34,6 +34,9 @@ const errors = {
   'stale-turn': 'La petición ya no corresponde al catálogo. Retírala de la cola.',
   'limit': 'La sesión de prueba alcanzó el límite de inicios.',
   'selection-failed': 'USDX no pudo seleccionar esa variante.',
+  'stale-run': 'Ese turno ya terminó.',
+  'stop-blocked': 'USDX está cambiando de pantalla o tiene un aviso abierto. Inténtalo de nuevo cuando puedas cantar.',
+  'stop-unavailable': 'Esta copia de USDX no admite el control de fin de turno.',
 };
 let state = null;
 let pending = null;
@@ -91,6 +94,8 @@ function render() {
   elements.active.textContent = state?.active
     ? `Partida ${state.active.runId} · ${(Math.max(0, state.active.positionMs) / 1000).toFixed(1)} s`
     : 'Ninguna partida activa observada.';
+  elements['run-controls'].hidden = !state?.active || !['playing', 'paused'].includes(state.phase);
+  elements['skip-run'].disabled = elements['cancel-run'].disabled = sending || Boolean(pending);
   elements.last.textContent = state?.last
     ? `Último cierre · Partida ${state.last.runId} · ${causes[state.last.cause] ?? state.last.cause}`
     : 'Aún no hay cierres confirmados.';
@@ -144,18 +149,22 @@ function renderQueue() {
 
 async function start() {
   if (sending || !pending) return;
+  const command = pending;
+  const ending = command.route === '/api/run/stop';
   sending = true;
   startRevision += 1;
   elements.notice.textContent = '';
   render();
   try {
-    const response = await fetch(pending.route, {
+    const response = await fetch(command.route, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(pending.body),
+      body: JSON.stringify(command.body),
     });
     const data = await response.json();
-    if (response.status === 503 && data.code === 'start-unconfirmed') throw new Error('unconfirmed');
+    if (response.status === 503 && ['start-unconfirmed', 'stop-unconfirmed'].includes(data.code)) {
+      throw new Error('unconfirmed');
+    }
     pending = null;
     if (data.code === 'accepted') {
       // Hold further clicks until a fresh snapshot shows engine availability.
@@ -163,11 +172,16 @@ async function start() {
       elements.notice.textContent = `Inicio aceptado · Partida ${data.runId}.`;
     } else if (data.code === 'discarded') {
       elements.notice.textContent = 'Petición retirada.';
+    } else if (data.code === 'stopped') {
+      state = null;
+      elements.notice.textContent = command.body.action === 'skip' ? 'Turno saltado.' : 'Turno cancelado.';
     } else {
-      elements.notice.textContent = errors[data.code] ?? 'No se pudo iniciar la partida.';
+      elements.notice.textContent = errors[data.code] ?? (ending ? 'No se pudo cerrar el turno.' : 'No se pudo iniciar la partida.');
     }
   } catch {
-    elements.notice.textContent = 'Inicio sin confirmar. Comprueba USDX antes de reenviar la misma orden.';
+    elements.notice.textContent = ending
+      ? 'Fin del turno sin confirmar. Puedes reenviar la misma orden.'
+      : 'Inicio sin confirmar. Comprueba USDX antes de reenviar la misma orden.';
   } finally {
     sending = false;
     render();
@@ -223,6 +237,13 @@ elements.autoplay.addEventListener('change', async () => {
 });
 
 elements.retry.addEventListener('click', start);
+for (const [id, action] of [['skip-run', 'skip'], ['cancel-run', 'cancel']]) {
+  elements[id].addEventListener('click', () => {
+    if (sending || pending || !state?.active || !['playing', 'paused'].includes(state.phase)) return;
+    pending = {route: '/api/run/stop', body: {instance: state.instance, runId: state.active.runId, action}};
+    void start();
+  });
+}
 void refresh();
 
 const suggestionList = document.getElementById('suggestions-list');

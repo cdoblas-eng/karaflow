@@ -275,6 +275,31 @@ begin
   Started := false;
 end;
 
+procedure StopRun(Run: integer; const Cause: TKey);
+begin
+  Reply.Run := 0;
+  if State.LastRun = Run then
+  begin
+    if State.Cause = Cause then
+    begin
+      Reply.Code := 'stopped';
+      Reply.Run := Run;
+    end
+    else Reply.Code := 'stale-run';
+    Exit;
+  end;
+  Reply.Code := 'stale-run';
+  if State.Run <> Run then Exit;
+  Reply.Code := 'stop-blocked';
+  if not Started or not Unobstructed or (Display.CurrentScreen <> @ScreenSing) or
+     ScreenSing.FadeOut then Exit;
+
+  LocalEnd(Cause);
+  ScreenSing.Finish;
+  Reply.Code := 'stopped';
+  Reply.Run := Run;
+end;
+
 procedure LocalTick;
 var Command: TCommand;
 begin
@@ -301,7 +326,8 @@ begin
   end;
   if TakeCommand(Command) then
   begin
-    if Command.ReturnRun > 0 then ReturnToSelector(Command.ReturnRun)
+    if Command.StopRun > 0 then StopRun(Command.StopRun, Command.StopCause)
+    else if Command.ReturnRun > 0 then ReturnToSelector(Command.ReturnRun)
     else Start(Command);
   end;
   LobbyAfterResults(Unobstructed and (ScreenSong.Mode = smNormal) and
