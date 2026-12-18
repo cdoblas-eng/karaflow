@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """Public song metadata and bounded search on a USDX catalog snapshot."""
 from collections import Counter
 import re

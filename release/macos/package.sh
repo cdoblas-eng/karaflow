@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
 set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -31,6 +35,8 @@ destination="$stage/$name"
 mkdir -p "$destination/lib/local-control" "$destination/lib/local-web"
 ditto "$app" "$destination/UltraStar Deluxe.app"
 cp "$here/Karaflow.command" "$here/karaflow.py" "$here/LEEME.md" "$here/VERSION" "$destination/"
+cp "$root/LICENCIAS.md" "$destination/"
+cp -R "$root/licenses" "$destination/"
 cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
 for item in app.js catalog.js catalog.py guest.html guest.js index.html invite-qr.swift invite_qr.py lobby.py queueing.py server.py style.css suggestions.py; do
   cp "$root/experiments/local-web/$item" "$destination/lib/local-web/"
@@ -49,6 +55,8 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
 )
 cp -R "$root/experiments/local-control" "$root/experiments/local-web" "$stage/fuentes/Karaflow/experiments/"
 cp -R "$root/release" "$stage/fuentes/Karaflow/"
+cp "$root/LICENCIAS.md" "$stage/fuentes/Karaflow/"
+cp -R "$root/licenses" "$stage/fuentes/Karaflow/"
 tar --exclude='__pycache__' -czf "$destination/Fuentes.tar.gz" -C "$stage/fuentes" USDX Karaflow
 printf 'Karaflow %s\nUSDX %s\nArquitectura ARM64\n' "$version" "$revision" > "$destination/BUILD.txt"
 

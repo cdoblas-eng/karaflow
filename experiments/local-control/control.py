@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """USDX milestone 1: disposable launcher and one local client (Python 3)."""
 import argparse
 import ctypes

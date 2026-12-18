@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
 set -eu
 sha=e62ba9f02c9cc03883cbc741a1ff4620f4666f31
 here=$(cd "$(dirname "$0")" && pwd)

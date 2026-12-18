@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 cdoblas-eng
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+
 """Separate host and guest HTTP listeners for the isolated USDX fixtures."""
 import argparse
 from hashlib import sha256

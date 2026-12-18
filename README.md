@@ -18,4 +18,4 @@ El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. La biblioteca de cancio
 
 ## Licencias
 
-Las condiciones de los cambios en el motor y los avisos de UltraStar Deluxe están en [LICENCIAS.md](LICENCIAS.md).
+La web y las herramientas propias de Karaflow se publican bajo [PolyForm Noncommercial 1.0.0](licenses/PolyForm-Noncommercial-1.0.0.txt). El motor UltraStar Deluxe y los cambios que se integran en él se distribuyen bajo GPL v2 o posterior. El alcance y los avisos se detallan en [LICENCIAS.md](LICENCIAS.md).
