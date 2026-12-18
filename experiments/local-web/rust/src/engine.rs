@@ -44,6 +44,12 @@ pub struct Snapshot {
     pub catalog_revision: Option<String>,
 }
 
+impl Snapshot {
+    pub fn in_lobby(&self) -> bool {
+        self.phase == "ready" && self.screen == Some("lobby")
+    }
+}
+
 pub struct Start {
     pub code: String,
     pub run_id: u64,

@@ -153,7 +153,7 @@ async function enqueue() {
       token = null;
       notice.textContent = 'La sesión cambió. Abre el nuevo enlace del anfitrión.';
     } else if (response.ok) {
-      notice.textContent = 'Petición añadida. El anfitrión iniciará el turno.';
+      notice.textContent = 'Petición añadida a la cola.';
     } else {
       notice.textContent = errors[data.code] ?? 'No se pudo añadir la petición.';
     }

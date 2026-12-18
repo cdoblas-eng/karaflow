@@ -201,6 +201,22 @@ def run(binary, address):
                 assert state['autoplay'] == {'enabled': True, 'issue': None, 'next': None, 'seconds': None}
                 assert state['queue'][0]['id'] == third and state['queue'][0]['phase'] == 'waiting'
 
+            wire.state = f'lobby 0 - 0 {next_run} natural'
+            with web(binary, profile, address) as host:
+                before = status()
+                assert before['screen'] == 'lobby' and before['queue'] == []
+                guest, invite = before['inviteUrl'].split('/#')
+                token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                assert call(host, '/api/autoplay', {'enabled': True})[0] == 200
+                existing_starts = len(wire.starts)
+                order = {'instance': before['instance'], 'requestId': 'late-request', 'songId': 'v2'}
+                new_turn = call(guest, '/api/queue', order, token)[1]['turn']['id']
+                countdown = wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
+                assert countdown['queue'][0]['id'] == new_turn and countdown['active'] is None
+                assert len(wire.starts) == existing_starts
+                now_playing = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                assert now_playing['queue'][0]['id'] == new_turn and len(wire.starts) == existing_starts + 1
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

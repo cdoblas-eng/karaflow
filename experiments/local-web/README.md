@@ -8,6 +8,8 @@ En el móvil, la vista de invitados tiene dos pestañas para alternar entre el c
 
 Durante una partida, el panel del anfitrión permite **Saltar y continuar** o **Cancelar**. El salto programa un único avance para la primera petición vigente, incluso si el anfitrión tiene desactivado el avance automático general. Los diez segundos empiezan cuando USDX ya está en la sala. Allí se muestran el número de segundos y la barra de progreso. Cancelar desde el panel o pulsar Escape en USDX cierra el turno y deja la cola en espera. La preferencia general de avance se conserva.
 
+A partir de `0.3.3-dev`, con el avance automático activado, una petición que llega a la sala con la cola vacía inicia la cuenta atrás de diez segundos. También se admite una petición durante los marcadores de un turno finalizado o saltado, con la cuenta atrás a partir de la llegada a la sala. Si el turno anterior se canceló, el anfitrión puede reanudar la cola desde el panel.
+
 El anfitrión envía `POST /api/run/stop` con `instance`, `runId` y la acción `skip` o `cancel`. El adaptador valida la partida en el hilo del motor y conserva la primera causa de cierre. Axum espera el cierre de esa misma partida antes de programar cualquier avance. Reenviar la orden para una partida que ya cerró con esa causa confirma el cierre.
 
 Para arrancar Axum contra un perfil aislado que ya esté activo:

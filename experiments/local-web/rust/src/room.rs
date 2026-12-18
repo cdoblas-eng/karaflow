@@ -47,7 +47,7 @@ struct Turn {
 struct Advance {
     turn: String,
     instance: String,
-    end: End,
+    end: Option<End>,
     expires: Instant,
     deadline: Option<Instant>,
 }
@@ -189,16 +189,8 @@ impl Room {
         }
         if let Some(end) = closed
             && (self.auto_enabled || end.cause == "skipped")
-            && let Some(head) = self.head().filter(|turn| turn.phase == "waiting")
         {
-            self.advance = Some(Advance {
-                turn: head.id.clone(),
-                instance: state.instance.clone(),
-                end,
-                expires: Instant::now() + Duration::from_secs(18),
-                deadline: None,
-            });
-            self.auto_issue = None;
+            self.arm_advance(state);
         }
     }
 
@@ -217,11 +209,31 @@ impl Room {
         self.auto_issue = reason.map(str::to_owned);
     }
 
+    fn arm_advance(&mut self, state: &Snapshot) {
+        let Some(head) = self.head().filter(|turn| turn.phase == "waiting") else {
+            return;
+        };
+        self.advance = Some(Advance {
+            turn: head.id.clone(),
+            instance: state.instance.clone(),
+            end: state.last.clone(),
+            expires: Instant::now() + Duration::from_secs(18),
+            deadline: None,
+        });
+        self.auto_issue = None;
+    }
+
     pub fn set_auto(&mut self, enabled: bool) -> Reply {
-        self.refresh(false);
+        let state = self.refresh(false);
         if self.auto_enabled != enabled {
             self.auto_enabled = enabled;
             self.stop_advance(None);
+            if enabled
+                && let Some(state) =
+                    state.filter(|state| state.in_lobby() && state.active.is_none())
+            {
+                self.arm_advance(&state);
+            }
         }
         (200, json!({"enabled": enabled}))
     }
@@ -240,10 +252,7 @@ impl Room {
         let Some(plan) = &mut self.advance else {
             return;
         };
-        if state.instance != plan.instance
-            || state.active.is_some()
-            || state.last.as_ref() != Some(&plan.end)
-        {
+        if state.instance != plan.instance || state.active.is_some() || state.last != plan.end {
             self.stop_advance(Some("state-changed"));
             return;
         }
@@ -252,7 +261,7 @@ impl Room {
             self.stop_advance(Some("selector-unavailable"));
             return;
         }
-        let in_lobby = state.phase == "ready" && state.screen == Some("lobby");
+        let in_lobby = state.in_lobby();
         match plan.deadline {
             None if in_lobby => {
                 let deadline = now + LOBBY_WAIT;
@@ -371,6 +380,16 @@ impl Room {
         let Some(song) = state.catalog.iter().find(|row| row.id == song) else {
             return code(404, "invalid-id");
         };
+        let ended = state
+            .last
+            .as_ref()
+            .is_some_and(|last| matches!(last.cause.as_str(), "natural" | "skipped"));
+        let wake_lobby = self.queue.is_empty()
+            && self.auto_enabled
+            && state.active.is_none()
+            && (state.last.is_none() || ended)
+            && (state.in_lobby()
+                || (ended && matches!(state.phase.as_str(), "results" | "transition")));
         let id = hex::encode(secret::<16>());
         let turn = Turn {
             id: id.clone(),
@@ -384,6 +403,9 @@ impl Room {
         self.turns.insert(id.clone(), turn);
         self.requests.insert(key, id.clone());
         self.queue.push_back(id);
+        if wake_lobby {
+            self.arm_advance(&state);
+        }
         (201, response)
     }
 
