@@ -5,11 +5,13 @@
 'use strict';
 
 const elements = Object.fromEntries(
-  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue', 'run-controls', 'skip-run', 'cancel-run'].map(
+  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue', 'run-controls', 'skip-run', 'cancel-run', 'host-mobile-invite', 'host-mobile-qr', 'host-mobile-url'].map(
     id => [id, document.getElementById(id)]
   )
 );
 const phases = {
+  home: 'USDX está en el menú principal.',
+  players: 'USDX está en la pantalla de jugadores.',
   ready: 'USDX listo para cantar.',
   unavailable: 'Abre el selector de canciones en USDX.',
   loading: 'Preparando la canción…',
@@ -106,6 +108,12 @@ function render() {
   const image = elements['invite-qr'];
   elements['invite-figure'].hidden = !qr;
   if (qr && image.getAttribute('src') !== qr) image.src = qr;
+  const privateQr = state?.hostMobileQr;
+  const privateImage = elements['host-mobile-qr'];
+  elements['host-mobile-invite'].hidden = !state?.hostMobileUrl;
+  elements['host-mobile-url'].value = state?.hostMobileUrl ?? '';
+  privateImage.hidden = !privateQr;
+  if (privateQr && privateImage.getAttribute('src') !== privateQr) privateImage.src = privateQr;
 }
 
 function renderQueue() {

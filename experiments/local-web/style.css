@@ -45,6 +45,10 @@ button {
 button:disabled { background: #394550; color: #c1ccd7; cursor: default; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #notice { color: #fed699; }
+#host-mobile-invite details { padding: .8rem 1rem; border: 1px solid #3b4652; border-radius: .6rem; }
+#host-mobile-invite summary { color: #a4e9cf; cursor: pointer; }
+#host-mobile-invite img { display: block; max-width: 100%; height: auto; margin: .75rem 0; image-rendering: pixelated; }
+#host-mobile-invite img[hidden] { display: none; }
 .run-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
 .run-controls[hidden] { display: none; }
 .secondary-button:not(:disabled) { background: #394550; color: #eef4fa; }

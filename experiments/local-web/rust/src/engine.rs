@@ -64,6 +64,14 @@ pub enum StopAction {
     Cancel,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Navigation {
+    Setup,
+    Confirm,
+    Lobby,
+}
+
 pub struct Engine {
     profile: PathBuf,
     catalog: Option<(String, String, Arc<Vec<Song>>)>,
@@ -211,6 +219,33 @@ impl Engine {
             run_id: number(run)?,
             instance: wire.instance,
             status,
+        })
+    }
+
+    pub fn navigate(&self, action: Navigation, instance: &str) -> io::Result<Start> {
+        let mut wire = Wire::open(&self.profile)?;
+        let status = if wire.instance != instance {
+            ("stale-instance", 409)
+        } else {
+            let verb = match action {
+                Navigation::Setup => "setup",
+                Navigation::Confirm => "confirm",
+                Navigation::Lobby => "lobby",
+            };
+            let reply = wire.request(verb)?;
+            match reply.as_slice() {
+                [code, run] if code == "navigated" && run == "0" => ("navigated", 200),
+                [code, _] if code == "not-ready" => ("not-ready", 409),
+                [code, _] if code == "busy" => ("busy", 409),
+                [code, _] if code == "invalid" => ("navigation-unavailable", 409),
+                _ => return Err(invalid()),
+            }
+        };
+        Ok(Start {
+            code: status.0.into(),
+            run_id: 0,
+            instance: wire.instance,
+            status: status.1,
         })
     }
 }

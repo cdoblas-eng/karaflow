@@ -13,7 +13,7 @@ type
   TCommand = record
     Request, Song: TKey;
     ReturnRun, StopRun: integer;
-    StopCause: TKey;
+    StopCause, Navigation: TKey;
   end;
   TReply = record
     Code: TKey;
@@ -101,7 +101,7 @@ const
 var
   Auth, Waiting: boolean;
   Deadline: QWord;
-  Input, Line, Req, ID, StopCause: string;
+  Input, Line, Req, ID, StopCause, Navigation: string;
   Output, Payload: RawByteString;
   S: TSnapshot;
   Reply: TReply;
@@ -209,14 +209,18 @@ begin
       Payload := '';
     end
     else if (Copy(Line, 1, 6) = 'start ') or (Copy(Line, 1, 7) = 'return ') or
-            (Copy(Line, 1, 5) = 'skip ') or (Copy(Line, 1, 7) = 'cancel ') then
+            (Copy(Line, 1, 5) = 'skip ') or (Copy(Line, 1, 7) = 'cancel ') or
+            (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') then
     begin
       ReturnRun := 0;
       StopRun := 0;
       StopCause := '';
+      Navigation := '';
       Req := '';
       ID := '';
-      if Copy(Line, 1, 7) = 'return ' then
+      if (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') then
+        Navigation := Line
+      else if Copy(Line, 1, 7) = 'return ' then
       begin
         ReturnRun := StrToIntDef(Copy(Line, 8, MaxLine), 0);
         if ReturnRun <= 0 then Exit;
@@ -252,6 +256,7 @@ begin
         Inbox.ReturnRun := ReturnRun;
         Inbox.StopRun := StopRun;
         Inbox.StopCause := StopCause;
+        Inbox.Navigation := Navigation;
         Slot := pending;
         Waiting := true;
       end;

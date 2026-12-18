@@ -71,7 +71,7 @@ def call(origin, path, body=None, token=None, **extra):
 def web(binary, profile, address):
     command = [binary, str(profile), '--port', '0', '--suggestions-db', str(profile / 'suggestions.sqlite3')]
     if address:
-        command += ['--guest-address', address, '--guest-port', '0']
+        command += ['--guest-address', address, '--guest-port', '0', '--remote-host']
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
         try:
             origin = process.stdout.readline().strip()
@@ -124,10 +124,24 @@ def run(binary, address):
                 before = call(host, '/api/suggestions')[1]['suggestions'][0]
                 assert before['votes'] == 1 and before['state'] == 'pending'
                 guest, invite = state['inviteUrl'].split('/#')
+                remote, remote_token = state['hostMobileUrl'].split('/#')
+                assert remote != guest and remote_token != invite
+                assert call(host, state['hostMobileQr'])[1].startswith(b'\x89PNG\r\n\x1a\n')
+                assert call(guest, state['hostMobileQr'])[0] == 404
+                assert call(remote, state['hostMobileQr'])[0] == 404
+                assert call(remote, '/api/status')[0] == 401
+                assert call(remote, '/api/status', token=invite)[0] == 401
+                assert 'hostMobileUrl' not in call(remote, '/api/status', token=remote_token)[1]
+                assert 'inviteUrl' not in call(remote, '/api/status', token=remote_token)[1]
+                assert call(remote, '/api/autoplay', {'enabled': True}, remote_token)[0] == 404
                 assert call(host, state['inviteQr'])[1].startswith(b'\x89PNG\r\n\x1a\n')
                 assert call(guest, state['inviteQr'])[0] == 404
                 assert call(guest, '/api/catalog')[0] == 401
                 token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                navigation = {'action': 'lobby', 'instance': state['instance']}
+                assert call(guest, '/api/session/navigate', navigation, token)[0] == 403
+                assert call(remote, '/api/session/navigate', navigation, token)[0] == 401
+                assert call(remote, '/api/session/navigate', navigation, remote_token, Origin=guest)[0] == 403
                 assert call(guest, '/api/catalog?offset=5', token=token)[1]['pageSize'] == 5
                 assert len(call(guest, '/api/catalog?offset=5', token=token)[1]['songs']) == 3
                 assert call(guest, '/api/catalog?q=sanchez&format=duo&decade=1990s&language=espanol',

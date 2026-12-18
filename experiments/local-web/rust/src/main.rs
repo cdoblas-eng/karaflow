@@ -34,6 +34,8 @@ struct Args {
     guest_address: Option<Ipv4Addr>,
     #[arg(long, default_value_t = 8766)]
     guest_port: u16,
+    #[arg(long, requires = "guest_address")]
+    remote_host: bool,
     #[arg(long)]
     suggestions_db: Option<PathBuf>,
 }
@@ -60,6 +62,19 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         None
     };
     let host = TcpListener::bind((Ipv4Addr::LOCALHOST, args.port)).await?;
+    let mobile = if let Some(address) = args.guest_address.filter(|_| args.remote_host) {
+        let listener = TcpListener::bind((address, 0)).await?;
+        let authority = listener.local_addr()?.to_string();
+        let token = room::token();
+        let url = format!("http://{authority}/#{token}");
+        let invite = Arc::new(http::PrivateInvite {
+            qr: qr_image(&url).ok(),
+            url,
+        });
+        Some((listener, authority, Arc::<str>::from(token), invite))
+    } else {
+        None
+    };
     let guest_authority = guest
         .as_ref()
         .map(|listener| listener.local_addr().map(|addr| addr.to_string()))
@@ -88,10 +103,25 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         room: room.clone(),
         qr: qr.clone(),
         suggestions,
+        remote_token: None,
+        private_invite: mobile.as_ref().map(|(_, _, _, invite)| invite.clone()),
     };
     let (stop, watch) = watch::channel(false);
     let mut servers = tokio::task::JoinSet::new();
     servers.spawn(serve(host, site.clone(), watch.clone()));
+    if let Some((listener, authority, token, _)) = mobile {
+        servers.spawn(serve(
+            listener,
+            http::Site {
+                authority,
+                remote_token: Some(token),
+                qr: None,
+                private_invite: None,
+                ..site.clone()
+            },
+            watch.clone(),
+        ));
+    }
     if let (Some(listener), Some(authority)) = (guest, guest_authority) {
         servers.spawn(serve(
             listener,
@@ -99,6 +129,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                 host: false,
                 authority,
                 qr: None,
+                private_invite: None,
                 ..site
             },
             watch.clone(),

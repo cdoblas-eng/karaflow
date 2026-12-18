@@ -4,7 +4,7 @@
 
 use crate::{
     catalog::{self, Search},
-    engine::{StopAction, is_hex},
+    engine::{Navigation, StopAction, is_hex},
     room::{Reply, Room, code},
     suggestions::{Review, Store, Suggestion},
 };
@@ -24,10 +24,16 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+use subtle::ConstantTimeEq;
 
 pub struct Qr {
     pub name: String,
     pub png: Vec<u8>,
+}
+
+pub struct PrivateInvite {
+    pub url: String,
+    pub qr: Option<Qr>,
 }
 
 #[derive(Clone)]
@@ -37,6 +43,8 @@ pub struct Site {
     pub room: Arc<Mutex<Room>>,
     pub qr: Option<Arc<Qr>>,
     pub suggestions: Arc<Store>,
+    pub remote_token: Option<Arc<str>>,
+    pub private_invite: Option<Arc<PrivateInvite>>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +81,13 @@ struct Stop {
     action: StopAction,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Navigate {
+    instance: String,
+    action: Navigation,
+}
+
 pub fn router(site: Site) -> Router {
     let mut routes = Router::new()
         .route("/", get(asset))
@@ -81,6 +96,8 @@ pub fn router(site: Site) -> Router {
         .route("/catalog.js", get(asset))
         .route("/style.css", get(asset))
         .route("/guest.css", get(asset))
+        .route("/host-mobile.js", get(asset))
+        .route("/host-mobile.css", get(asset))
         .route("/api/status", get(get_api))
         .route("/api/catalog", get(get_api))
         .route("/api/suggestions", get(get_api).post(post_api))
@@ -89,11 +106,19 @@ pub fn router(site: Site) -> Router {
         .route("/api/queue", post(post_api))
         .route("/api/start", post(post_api))
         .route("/api/run/stop", post(post_api))
+        .route("/api/session/navigate", post(post_api))
         .route("/api/queue/start", post(post_api))
         .route("/api/queue/discard", post(post_api))
         .route("/api/autoplay", post(post_api));
     if site.host
         && let Some(qr) = &site.qr
+    {
+        routes = routes.route(&format!("/{}", qr.name), get(asset));
+    }
+    if let Some(qr) = site
+        .private_invite
+        .as_ref()
+        .and_then(|invite| invite.qr.as_ref())
     {
         routes = routes.route(&format!("/{}", qr.name), get(asset));
     }
@@ -106,6 +131,20 @@ pub fn router(site: Site) -> Router {
 async fn validate(State(site): State<Site>, request: Request, next: Next) -> Response {
     let mut response = if !one_header(request.headers(), header::HOST, &site.authority) {
         respond(code(400, "invalid-host"))
+    } else if let Some(secret) = &site.remote_token {
+        match request.uri().path() {
+            "/" | "/host-mobile.js" | "/host-mobile.css" => next.run(request).await,
+            "/api/status" | "/api/session/navigate" | "/api/queue/start" => {
+                if bearer(request.headers())
+                    .is_some_and(|token| bool::from(token.as_bytes().ct_eq(secret.as_bytes())))
+                {
+                    next.run(request).await
+                } else {
+                    respond(code(401, "host-required"))
+                }
+            }
+            _ => respond(code(404, "not-found")),
+        }
     } else {
         next.run(request).await
     };
@@ -135,6 +174,18 @@ fn one_header(headers: &HeaderMap, name: header::HeaderName, expected: &str) -> 
 async fn asset(State(site): State<Site>, request: Request) -> Response {
     let path = request.uri().path();
     let (media, bytes): (&str, &[u8]) = match path {
+        "/" if site.remote_token.is_some() => (
+            "text/html; charset=utf-8",
+            include_bytes!("../../host-mobile.html"),
+        ),
+        "/host-mobile.js" if site.remote_token.is_some() => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../host-mobile.js"),
+        ),
+        "/host-mobile.css" if site.remote_token.is_some() => (
+            "text/css; charset=utf-8",
+            include_bytes!("../../host-mobile.css"),
+        ),
         "/" if site.host => (
             "text/html; charset=utf-8",
             include_bytes!("../../index.html"),
@@ -159,7 +210,16 @@ async fn asset(State(site): State<Site>, request: Request) -> Response {
         "/guest.css" if !site.host => {
             ("text/css; charset=utf-8", include_bytes!("../../guest.css"))
         }
-        _ => match &site.qr {
+        _ => match [
+            site.qr.as_deref(),
+            site.private_invite
+                .as_ref()
+                .and_then(|invite| invite.qr.as_ref()),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|qr| path.strip_prefix('/') == Some(qr.name.as_str()))
+        {
             Some(qr) if site.host && path.strip_prefix('/') == Some(qr.name.as_str()) => {
                 ("image/png", &qr.png)
             }
@@ -245,11 +305,17 @@ async fn get_api(State(site): State<Site>, request: Request) -> Response {
                 .map(|search| room.search(&search, !site.host))
                 .unwrap_or_else(|| code(400, "invalid-search"));
         }
-        let (status, mut data) = room.status(site.host);
+        let (status, mut data) = room.status(site.host && site.remote_token.is_none());
         if site.host
             && let Some(qr) = &site.qr
         {
             data["inviteQr"] = serde_json::json!(format!("/{}", qr.name));
+        }
+        if let Some(invite) = &site.private_invite {
+            data["hostMobileUrl"] = serde_json::json!(invite.url);
+            if let Some(qr) = &invite.qr {
+                data["hostMobileQr"] = serde_json::json!(format!("/{}", qr.name));
+            }
         }
         (status, data)
     })
@@ -335,6 +401,12 @@ fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply
             parse::<Review>(body, |review| database(site.suggestions.review(review)))
         }
         "/api/autoplay" => parse::<Auto>(body, |auto| room.set_auto(auto.enabled)),
+        "/api/session/navigate" => parse::<Navigate>(body, |request| {
+            if !is_hex(&request.instance, 32) {
+                return code(400, "invalid-body");
+            }
+            room.navigate(request.action, &request.instance)
+        }),
         "/api/run/stop" => parse::<Stop>(body, |stop| {
             if !is_hex(&stop.instance, 32) || !(1..=i32::MAX as u64).contains(&stop.run_id) {
                 return code(400, "invalid-body");

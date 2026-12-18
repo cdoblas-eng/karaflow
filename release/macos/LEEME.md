@@ -1,8 +1,8 @@
-# Karaflow 0.3.4-dev · Mac con Apple Silicon
+# Karaflow 0.3.5-dev · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
-3. En USDX entra en **Sing**, confirma los dos jugadores y pulsa **M** en el selector. Elige **Sala de espera** o **Mostrar QR de invitación**. Escanea el QR con el móvil en la misma Wi‑Fi.
+3. En el panel del Mac abre **Abrir mando privado del anfitrión** y escanea ese QR con tu móvil en la misma Wi‑Fi. Desde el mando pulsa **Preparar jugadores**, **Confirmar 2 jugadores** y **Abrir sala en la tele**. Los invitados escanean el QR que aparece en USDX. Cuando haya una petición, pulsa **Iniciar turno** desde el mando.
 4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala. Si hay un siguiente turno programado, se muestra la cuenta atrás de diez segundos.
 5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio. Ctrl+C en la terminal cierra la sesión.
 

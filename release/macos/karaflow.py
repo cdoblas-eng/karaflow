@@ -167,7 +167,7 @@ def run_session(args, version, lock_fd):
         if args.suggestions_db:
             web_args += ['--suggestions-db', str(args.suggestions_db.expanduser())]
         if address:
-            web_args += ['--guest-address', address, '--guest-port', '0']
+            web_args += ['--guest-address', address, '--guest-port', '0', '--remote-host']
         web = subprocess.Popen(web_args, stdout=subprocess.PIPE, text=True, start_new_session=True,
                                pass_fds=(lock_fd,))
         panel = read_startup(web, 'El panel local', 80)

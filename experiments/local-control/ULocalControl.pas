@@ -300,6 +300,37 @@ begin
   Reply.Run := Run;
 end;
 
+procedure Navigate(const Action: TKey);
+begin
+  Reply.Run := 0;
+  Reply.Code := 'not-ready';
+  if (State.Run <> 0) or not Unobstructed or (ScreenSong.Mode <> smNormal) then Exit;
+  if Action = 'setup' then
+  begin
+    if Display.CurrentScreen = @ScreenMain then
+    begin
+      if Songs.SongList.Count = 0 then Exit;
+      Ini.Players := 1; // USDX's index for two players
+      PlayersPlay := 2;
+      ScreenName.Goto_SingScreen := false;
+      Display.CurrentScreen^.FadeTo(@ScreenName);
+    end
+    else if Display.CurrentScreen <> @ScreenName then Exit;
+  end
+  else if Action = 'confirm' then
+  begin
+    if Display.CurrentScreen = @ScreenName then ScreenName.ConfirmLocalPlayers
+    else if not Ready then Exit;
+  end
+  else if Action = 'lobby' then
+  begin
+    if not Ready or not LobbyEnabled then Exit;
+    if not InLobby then ShowLobby(false);
+  end
+  else Exit;
+  Reply.Code := 'navigated';
+end;
+
 procedure LocalTick;
 var Command: TCommand;
 begin
@@ -312,6 +343,9 @@ begin
       else State.Phase := 'ready';
     end
     else if AtResults then State.Phase := 'results'
+    else if Unobstructed and (Display.CurrentScreen = @ScreenMain) then State.Phase := 'home'
+    else if Unobstructed and (Display.CurrentScreen = @ScreenName) and (ScreenSong.Mode = smNormal) then
+      State.Phase := 'players'
     else if (ResultRun > 0) and
       ((Display.NextScreen = @ScreenScore) or (Display.NextScreen = @ScreenHighScores) or
        (Display.NextScreen = @ScreenSong)) then State.Phase := 'transition'
@@ -326,7 +360,8 @@ begin
   end;
   if TakeCommand(Command) then
   begin
-    if Command.StopRun > 0 then StopRun(Command.StopRun, Command.StopCause)
+    if Command.Navigation <> '' then Navigate(Command.Navigation)
+    else if Command.StopRun > 0 then StopRun(Command.StopRun, Command.StopCause)
     else if Command.ReturnRun > 0 then ReturnToSelector(Command.ReturnRun)
     else Start(Command);
   end;

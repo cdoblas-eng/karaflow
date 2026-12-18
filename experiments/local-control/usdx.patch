@@ -130,3 +130,22 @@ index fdaa77d..5db6c6c 100644
    UMain             in 'base\UMain.pas',
    UDraw             in 'base\UDraw.pas',
    URecord           in 'base\URecord.pas',
+--- a/src/screens/UScreenName.pas
++++ b/src/screens/UScreenName.pas
+@@ -112,4 +112,5 @@
+       procedure GenerateAvatars();
+       procedure SetPlayerAvatar(Player: integer);
+       procedure LoadPlayersFromIni(LoadAvatars: boolean = true);
++      procedure ConfirmLocalPlayers;
+   end;
+@@ -882,3 +883,10 @@
++procedure TScreenName.ConfirmLocalPlayers;
++begin
++  CountIndex := 1;
++  Goto_SingScreen := false;
++  ParseInput(SDLK_RETURN, 0, true);
++end;
++
+ procedure TScreenName.OnShow;
+ var
+   I: integer;

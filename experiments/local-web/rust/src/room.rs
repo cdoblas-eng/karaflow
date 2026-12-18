@@ -4,7 +4,7 @@
 
 use crate::{
     catalog::{self, Search, Song},
-    engine::{End, Engine, Snapshot, Start, StopAction},
+    engine::{End, Engine, Navigation, Snapshot, Start, StopAction},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
@@ -27,7 +27,7 @@ fn secret<const N: usize>() -> [u8; N] {
     buffer
 }
 
-fn token() -> String {
+pub fn token() -> String {
     URL_SAFE_NO_PAD.encode(secret::<24>())
 }
 
@@ -481,6 +481,15 @@ impl Room {
         match result {
             Ok(stop) => start_reply(stop),
             Err(_) => code(503, "stop-unconfirmed"),
+        }
+    }
+
+    pub fn navigate(&mut self, action: Navigation, instance: &str) -> Reply {
+        let result = self.engine.navigate(action, instance);
+        self.last_read = None;
+        match result {
+            Ok(reply) => start_reply(reply),
+            Err(_) => code(503, "engine-unavailable"),
         }
     }
 
