@@ -100,6 +100,9 @@ pub fn router(site: Site) -> Router {
         .route("/host-mobile.css", get(asset))
         .route("/favicon.png", get(asset))
         .route("/apple-touch-icon.png", get(asset))
+        .route("/plus-jakarta-sans-400.woff2", get(asset))
+        .route("/plus-jakarta-sans-600.woff2", get(asset))
+        .route("/plus-jakarta-sans-700.woff2", get(asset))
         .route("/api/status", get(get_api))
         .route("/api/catalog", get(get_api))
         .route("/api/suggestions", get(get_api).post(post_api))
@@ -135,8 +138,14 @@ async fn validate(State(site): State<Site>, request: Request, next: Next) -> Res
         respond(code(400, "invalid-host"))
     } else if let Some(secret) = &site.remote_token {
         match request.uri().path() {
-            "/" | "/host-mobile.js" | "/host-mobile.css" | "/favicon.png"
-            | "/apple-touch-icon.png" => next.run(request).await,
+            "/"
+            | "/host-mobile.js"
+            | "/host-mobile.css"
+            | "/favicon.png"
+            | "/apple-touch-icon.png"
+            | "/plus-jakarta-sans-400.woff2"
+            | "/plus-jakarta-sans-600.woff2"
+            | "/plus-jakarta-sans-700.woff2" => next.run(request).await,
             "/api/status" | "/api/session/navigate" | "/api/queue/start" => {
                 if bearer(request.headers())
                     .is_some_and(|token| bool::from(token.as_bytes().ct_eq(secret.as_bytes())))
@@ -215,6 +224,18 @@ async fn asset(State(site): State<Site>, request: Request) -> Response {
         }
         "/favicon.png" => ("image/png", include_bytes!("../../favicon.png")),
         "/apple-touch-icon.png" => ("image/png", include_bytes!("../../apple-touch-icon.png")),
+        "/plus-jakarta-sans-400.woff2" => (
+            "font/woff2",
+            include_bytes!("../../plus-jakarta-sans-400.woff2"),
+        ),
+        "/plus-jakarta-sans-600.woff2" => (
+            "font/woff2",
+            include_bytes!("../../plus-jakarta-sans-600.woff2"),
+        ),
+        "/plus-jakarta-sans-700.woff2" => (
+            "font/woff2",
+            include_bytes!("../../plus-jakarta-sans-700.woff2"),
+        ),
         _ => match [
             site.qr.as_deref(),
             site.private_invite

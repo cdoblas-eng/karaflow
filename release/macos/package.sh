@@ -28,14 +28,21 @@ fi
 test -x "$app/Contents/MacOS/ultrastardx"
 codesign --verify --deep --strict "$app"
 test "$(lipo -archs "$app/Contents/MacOS/ultrastardx")" = arm64
+test "$(plutil -extract NSHighResolutionCapable raw "$app/Contents/Info.plist")" = true
 cmp "$root/experiments/local-control/art/brand/karaflow.icns" "$app/Contents/Resources/ultrastardx.icns"
 cmp "$root/experiments/local-control/art/brand/ultrastardx-icon.png" "$app/Contents/Resources/icons/ultrastardx-icon.png"
+cmp "$root/experiments/local-control/art/brand/karaflow-home-bg.jpg" "$app/Contents/Resources/icons/karaflow-home-bg.jpg"
+cmp "$root/experiments/local-control/art/brand/karaflow-home-mark.png" "$app/Contents/Resources/icons/karaflow-home-mark.png"
 for texture in "$root"/experiments/local-control/art/Modern/*.png "$root"/experiments/local-control/art/Modern/*.jpg; do
   cmp "$texture" "$app/Contents/themes/Modern/${texture##*/}"
 done
 
 for avatar in "$root"/experiments/local-control/art/avatars/*.png; do
   cmp "$avatar" "$app/Contents/avatars/karaflow/${avatar##*/}"
+done
+
+for font in "$root"/experiments/local-control/art/fonts/PlusJakartaSans/*.ttf; do
+  cmp "$font" "$app/Contents/fonts/PlusJakartaSans/${font##*/}"
 done
 
 stage=$(mktemp -d "$out/.karaflow-package.XXXXXX")
@@ -69,6 +76,8 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
   git apply "$root/experiments/local-control/selector.patch"
   git apply "$root/experiments/local-control/selector-menu.patch"
   git apply "$root/experiments/local-control/players.patch"
+  git apply "$root/experiments/local-control/panels.patch"
+  git apply "$root/experiments/local-control/hidpi.patch"
   cp "$root"/experiments/local-control/ULocal*.pas src/base/
   mkdir -p game/avatars/karaflow
   cp "$root"/experiments/local-control/art/avatars/*.png game/avatars/karaflow/

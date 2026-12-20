@@ -304,24 +304,24 @@ begin
   SyncQr;
   Timed := Online and (Countdown >= 0);
   Seconds := EnsureRange(Countdown, 0, 10);
-  if not Online then Section := 'Servicio desconectado'
-  else if RowCount = 0 then Section := 'Cola vacía'
-  else Section := 'Peticiones en cola';
+  if not Online then Section := LocalText('Servicio desconectado', 'Service offline')
+  else if RowCount = 0 then Section := LocalText('Cola vacía', 'Queue empty')
+  else Section := LocalText('Peticiones en cola', 'Queued requests');
   StageBackdrop(Section);
   if InviteOnly then
   begin
-    StageLabel(36, 105, 728, 43, 'Invita al karaoke', StageText, true);
+    StageLabel(36, 105, 728, 43, LocalText('Invita al karaoke', 'Invite to karaoke'), StageText, true);
     QrSize := 286;
     QrX := 257;
     QrY := 175;
   end
   else
   begin
-    StageLabel(36, 105, 472, 48, 'Sala de espera', StageText, true);
+    StageLabel(36, 105, 472, 48, LocalText('Sala de espera', 'Waiting room'), StageText, true);
     if RowCount > 0 then
     begin
       StageCard(36, 179, 456, 134, StageSelected, StageBorder);
-      StageLabel(52, 190, 258, 16, 'SIGUIENTE TURNO', StageAccent, true);
+      StageLabel(52, 190, 258, 16, LocalText('SIGUIENTE TURNO', 'NEXT UP'), StageAccent, true);
       StageLabel(52, 220, 310, 29, Rows[0].Title, StageText, true);
       StageLabel(52, 257, 314, 18, Rows[0].Artist, StageMuted);
       StageLabel(52, 278, 415, 14, Rows[0].Variant, StageMuted);
@@ -333,7 +333,7 @@ begin
       end;
       if RowCount > 1 then
       begin
-        StageLabel(36, 330, 456, 16, 'DESPUÉS', StageMuted, true);
+        StageLabel(36, 330, 456, 16, LocalText('DESPUÉS', 'UP NEXT'), StageMuted, true);
         for I := 1 to RowCount - 1 do
         begin
           Y := 355 + (I - 1) * 44;
@@ -348,12 +348,12 @@ begin
     end
     else
     begin
-      if Online then StageLabel(36, 174, 456, 20, 'Todavía no hay peticiones.', StageMuted)
-      else StageLabel(36, 174, 456, 20, 'Abre el servicio de KaraFlow para recibir peticiones.', StageMuted);
+      if Online then StageLabel(36, 174, 456, 20, LocalText('Todavía no hay peticiones.', 'No song requests yet.'), StageMuted)
+      else StageLabel(36, 174, 456, 20, LocalText('Abre el servicio de KaraFlow para recibir peticiones.', 'Start the KaraFlow service to receive requests.'), StageMuted);
       if MusicPlaying then
       begin
-        StageCard(36, 238, 456, 110, StageSelected, StageBorder);
-        StageLabel(52, 248, 420, 15, 'SONANDO EN LA SALA', StageAccent, true);
+        StageCard(36, 238, 456, 110, StageSurface, StageSecondary);
+        StageLabel(52, 248, 420, 15, LocalText('SONANDO EN LA SALA', 'NOW PLAYING'), StageSecondary, true);
         StageLabel(52, 276, 418, 29, MusicTitle, StageText, true);
         StageLabel(52, 315, 418, 18, MusicArtist, StageMuted);
       end;
@@ -372,26 +372,26 @@ begin
     Renderer.DrawTexture(QrTexture);
     if InviteOnly then
     begin
-      StageLabel(258, 471, 320, 21, 'Pide tu canción', StageText, true);
-      StageLabel(258, 500, 320, 16, 'Escanea con tu móvil en la misma Wi-Fi', StageMuted);
+      StageLabel(258, 471, 320, 21, LocalText('Pide tu canción', 'Request your song'), StageText, true);
+      StageLabel(258, 500, 320, 16, LocalText('Escanea con tu móvil en la misma Wi-Fi', 'Scan with your phone on the same Wi-Fi'), StageMuted);
     end
     else
     begin
-      StageLabel(532, 425, 218, 23, 'Pide tu canción', StageText, true);
-      StageLabel(532, 461, 218, 16, 'Escanea con tu móvil', StageMuted);
-      StageLabel(532, 483, 218, 15, 'Usa la misma Wi-Fi', StageMuted);
+      StageLabel(532, 425, 218, 23, LocalText('Pide tu canción', 'Request your song'), StageText, true);
+      StageLabel(532, 461, 218, 16, LocalText('Escanea con tu móvil', 'Scan with your phone'), StageMuted);
+      StageLabel(532, 483, 218, 15, LocalText('Usa la misma Wi-Fi', 'Join the same Wi-Fi'), StageMuted);
     end;
   end
-  else StageLabel(QrX, QrY + 28, 216, 18, 'QR no disponible', StageMuted);
+  else StageLabel(QrX, QrY + 28, 216, 18, LocalText('QR no disponible', 'QR unavailable'), StageMuted);
   if InviteOnly then
   begin
     if Timed then
-      StageLabel(554, 111, 208, 26, Format('Siguiente en %d s', [Seconds]), StageAccent, true)
+      StageLabel(554, 111, 208, 26, Format(LocalText('Siguiente en %d s', 'Next in %d s'), [Seconds]), StageAccent, true)
     else if MusicPlaying then
-      StageLabel(36, 553, 726, 17, MusicTitle + UTF8String(' · ') + MusicArtist, StageAccent);
+      StageLabel(36, 553, 726, 17, MusicTitle + UTF8String(' · ') + MusicArtist, StageSecondary);
   end
   else
-    StageLabel(36, 553, 726, 17, 'El anfitrión dirige la sesión desde su móvil.', StageMuted);
+    StageLabel(36, 553, 726, 17, LocalText('El anfitrión dirige la sesión desde su móvil.', 'The host runs the session from their phone.'), StageMuted);
   Result := true;
 end;
 

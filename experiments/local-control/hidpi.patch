@@ -1,0 +1,560 @@
+diff --git a/src/base/UGraphic.pas b/src/base/UGraphic.pas
+index a1b0218..a1ebb67 100644
+--- a/src/base/UGraphic.pas
++++ b/src/base/UGraphic.pas
+@@ -120,6 +120,8 @@   TRecR = record
+ 
+   RenderW:    integer;
+   RenderH:    integer;
++  WindowW:    integer;
++  WindowH:    integer;
+   ScreenW:    integer;
+   ScreenH:    integer;
+   Screens:    integer;
+@@ -310,6 +312,7 @@ function HasWindowState(Flag: integer): boolean;
+ // events
+ procedure OnWindowMoved(x,y: integer);
+ procedure OnWindowResized(w,h: integer);
++procedure RefreshDrawableMetrics();
+ procedure CalculateScreenMetrics();
+ 
+ 
+@@ -565,6 +568,9 @@ procedure Initialize3D (Title: string);
+   else
+     SDL_SetWindowFullscreen(screen, SDL_WINDOW_FULLSCREEN);
+ 
++  RefreshDrawableMetrics;
++  Log.LogStatus(Format('Window size: %dx%d, OpenGL drawable: %dx%d', [WindowW, WindowH, ScreenW, ScreenH]), 'UGraphic.Initialize3D');
++
+ 
+   // load icon image (must be 32x32 for win32)
+   Icon := LoadImage(ResourcesPath.Append(WINDOW_ICON));
+@@ -637,6 +643,7 @@ procedure Initialize3D (Title: string);
+   {$IFDEF MACOS}
+   UpdateVideoMode();
+   {$IFEND}
++  RefreshDrawableMetrics;
+ 
+   Log.BenchmarkEnd(2);
+   Log.LogBenchmark('--> Loading Screens', 2);
+@@ -652,15 +659,82 @@ procedure Finalize3D;
+   SDL_QuitSubSystem(SDL_INIT_VIDEO);
+ end;
+ 
++procedure FitWindowToDisplay(DisplayIdx: integer; var W, H: integer);
++var
++  Usable: TSDL_Rect;
++  BorderTop, BorderLeft, BorderBottom, BorderRight: SInt32;
++  MaxW, MaxH: integer;
++  Scale: double;
++begin
++  if (W <= 0) or (H <= 0) then Exit;
++  if DisplayIdx < 0 then DisplayIdx := 0;
++  if SDL_GetDisplayUsableBounds(DisplayIdx, @Usable) <> 0 then Exit;
++  if (Usable.w <= 0) or (Usable.h <= 0) then Exit;
++
++  BorderTop := 0;
++  BorderLeft := 0;
++  BorderBottom := 0;
++  BorderRight := 0;
++  if (Screen <> nil) and (SDL_GetWindowBordersSize(Screen, @BorderTop, @BorderLeft, @BorderBottom, @BorderRight) = 0) then
++  begin
++    {$IFDEF DARWIN}
++    if BorderTop <= 0 then BorderTop := 28;
++    {$ENDIF}
++  end
++  {$IFDEF DARWIN}
++  else
++    BorderTop := 28
++  {$ENDIF};
++
++  MaxW := Max(320, Usable.w - BorderLeft - BorderRight);
++  MaxH := Max(240, Usable.h - BorderTop - BorderBottom);
++  if (W > MaxW) or (H > MaxH) then
++  begin
++    Scale := Min(MaxW / W, MaxH / H);
++    W := Max(320, Round(W * Scale));
++    H := Max(240, Round(H * Scale));
++  end;
++end;
++
++procedure RefreshDrawableMetrics();
++var
++  WinW, WinH, DrawW, DrawH: integer;
++begin
++  if Screen = nil then Exit;
++  WinW := 0;
++  WinH := 0;
++  DrawW := 0;
++  DrawH := 0;
++  SDL_GetWindowSize(Screen, @WinW, @WinH);
++  SDL_GL_GetDrawableSize(Screen, @DrawW, @DrawH);
++  if (DrawW <= 0) or (DrawH <= 0) then
++  begin
++    DrawW := WinW;
++    DrawH := WinH;
++  end;
++  if (WinW > 0) and (WinH > 0) then
++  begin
++    WindowW := WinW;
++    WindowH := WinH;
++  end;
++  if (DrawW > 0) and (DrawH > 0) then
++  begin
++    ScreenW := DrawW;
++    ScreenH := DrawH;
++    CalculateScreenMetrics;
++  end;
++end;
++
+ procedure InitializeScreen;
+ var
+   S:      string;
+   W, H:   integer;
+-  X, Y:   integer; // offset for re-positioning
++  WinX, WinY: integer;
+   ActualW, ActualH: integer;
+   Borderless, Fullscreen: boolean;
+   Split: boolean;
+   Disp: TSDL_DisplayMode;
++  Usable: TSDL_Rect;
+ 
+ label
+   NoDoubledResolution;
+@@ -711,80 +785,94 @@ procedure InitializeScreen;
+   // hacky fix to support multiplied resolution (in width) in multiple screen setup (Screens=2 and more)
+   // TODO: RattleSN4K3: Improve the way multiplied screen resolution is applied and stored (see UGraphics::InitializeScreen; W := W * Screens)
+   if ((Screens > 1) and not Split) then
+-  	W := W * Screens;
++    W := W * Screens;
+ 
+ NoDoubledResolution:
+ 
+   Log.LogStatus('Creating window', 'SDL_SetVideoMode');
+   PreInitRenderer;
+ 
++  if not Borderless and not Fullscreen then
++    FitWindowToDisplay(0, W, H);
++
+   // TODO: use SDL renderer (for proper scale in "real fullscreen"). Able to choose rendering mode (OpenGL, OpenGL ES, Direct3D)
+   if Borderless then
+   begin
+     Log.LogStatus('Set Video Mode...   Borderless fullscreen', 'SDL_SetVideoMode');
+     CurrentWindowMode := Mode_Borderless;
+     screen := SDL_CreateWindow(PChar(USDXVersionStr + ' - loading...'),
+-              Ini.PositionX, Ini.PositionY, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_FULLSCREEN_DESKTOP or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN);
++              Ini.PositionX, Ini.PositionY, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_FULLSCREEN_DESKTOP or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN or SDL_WINDOW_ALLOW_HIGHDPI);
+   end
+   else if Fullscreen then
+   begin
+     Log.LogStatus('Set Video Mode...   Fullscreen', 'SDL_SetVideoMode');
+     CurrentWindowMode := Mode_Fullscreen;
+     screen := SDL_CreateWindow(PChar(USDXVersionStr + ' - loading...'),
+-              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_FULLSCREEN or SDL_WINDOW_RESIZABLE);
++              SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_FULLSCREEN or SDL_WINDOW_RESIZABLE or SDL_WINDOW_ALLOW_HIGHDPI);
+   end
+   else
+   begin
+     Log.LogStatus('Set Video Mode...   Windowed', 'SDL_SetVideoMode');
+     CurrentWindowMode := Mode_Windowed;
+     screen := SDL_CreateWindow(PChar(USDXVersionStr + ' - loading...'),
+-              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN);
++              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, SDL_WINDOW_OPENGL or SDL_WINDOW_RESIZABLE or SDL_WINDOW_HIDDEN or SDL_WINDOW_ALLOW_HIGHDPI);
+   end;
+ 
++  ActualW := W;
++  ActualH := H;
+   if (screen = nil) then
+   begin
+     Log.LogCritical('Creating window failed', 'SDL_SetVideoMode');
+   end
+   else
+   begin
+-    X:=0; Y:=0;
+     SDL_GetWindowSize(Screen, @ActualW, @ActualH);
+ 
+     // check if created window has the desired size, otherwise override the config resolution value
+-    if SDL_GetWindowDisplayMode(screen, @Disp) = 0 then
++    if Fullscreen and (SDL_GetWindowDisplayMode(screen, @Disp) = 0) then
+     begin
+       if (Disp.w < W) or (Disp.h < H) then
+       begin
+         Log.LogStatus(Format('Video resolution (%s) exceeded possible size (%s). Override stored config resolution!', [BuildResolutionString(W,H), BuildResolutionString(Disp.w, Disp.h)]), 'SDL_SetVideoMode');
+         Ini.SetResolution(Disp.w, Disp.h, true);
+       end
+-      else if Fullscreen and ((Disp.w > W) or (Disp.h > H)) then
++      else if (Disp.w > W) or (Disp.h > H) then
+       begin
+         Log.LogStatus(Format('Video resolution not used. Using native fullscreen resolution (%s)', [BuildResolutionString(Disp.w, Disp.h)]), 'SDL_SetVideoMode');
+         Ini.SetResolution(Disp.w, Disp.h, false, true);
+       end;
+-
+-      X := Disp.w - ActualW;
+-      Y := Disp.h - ActualH;
+     end;
+ 
+-    // if screen is out of the visisble desktop area, move it back
+-    // this likely happens when creating a Window bigger than the possible desktop size
+-    if (SDL_GetWindowFlags(screen) and SDL_WINDOW_FULLSCREEN = 0) and ((screen.x < 0) or (screen.Y < 0)) then
++    // if window is out of the visible desktop area, center it
++    if (SDL_GetWindowFlags(screen) and SDL_WINDOW_FULLSCREEN = 0) then
+     begin
+-      // TODO: update SDL2
+-      //SDL_GetWindowBordersSize(screen, w, h, nil, nil);
+-      Log.LogStatus('Bad position for window. Re-position to (0,0)', 'SDL_SetVideoMode');
+-      SDL_SetWindowPosition(screen, x, y+x);
++      WinX := 0;
++      WinY := 0;
++      SDL_GetWindowPosition(screen, @WinX, @WinY);
++      if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(screen), @Usable) = 0) and
++         ((WinX < Usable.x) or (WinY < Usable.y)) then
++      begin
++        Log.LogStatus('Bad position for window. Re-centering window', 'SDL_SetVideoMode');
++        SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
++      end;
+     end;
+   end;
+ 
+-  // define virtual (Render) and real (Screen) screen size
++  // define virtual (Render), window (logical), and drawable (Screen) sizes
+   RenderW := 800;
+   RenderH := 600;
++  WindowW := ActualW;
++  WindowH := ActualH;
+   ScreenW := ActualW;
+   ScreenH := ActualH;
+   CalculateScreenMetrics;
++  RefreshDrawableMetrics;
++  if CurrentWindowMode = Mode_Windowed then
++  begin
++    LastW := WindowW;
++    LastH := WindowH;
++    HasValidSize := (WindowW > 0) and (WindowH > 0);
++  end;
+ 
+ end;
+ 
+@@ -796,7 +884,6 @@ function HasWindowState(Flag: integer): boolean;
+ procedure UpdateResolution();
+   var
+     Disp: TSDL_DisplayMode;
+-    Event: TSDL_event;
+ begin
+   if CurrentWindowMode = Mode_Borderless then Exit;
+   case CurrentWindowMode of
+@@ -806,10 +893,14 @@ procedure UpdateResolution();
+       Ini.GetResolutionFullscreen(Disp.W, Disp.H); // we use the fullscreen resolution without being doubled, true fullscreen uses non-multiplied one
+       SDL_SetWindowDisplayMode(screen, @Disp);
+       SDL_SetWindowSize(screen, Disp.W, Disp.H);
++      RefreshDrawableMetrics;
++      if Assigned(Display) then
++        Display.OnWindowResized();
+     end;
+     Mode_Windowed:
+     begin
+       Ini.GetResolution(Disp.W, Disp.H);
++      FitWindowToDisplay(SDL_GetWindowDisplayIndex(screen), Disp.W, Disp.H);
+       SDL_SetWindowSize(screen, Disp.W, Disp.H);
+ 
+       // re-center window if it wasn't moved already, keeps it centered
+@@ -818,12 +909,16 @@ procedure UpdateResolution();
+         SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+       end;
+ 
+-      // simulate window re-drawing, otherwise the context will be different sized
+-      Event.user.type_ := SDL_WINDOWEVENT;
+-      Event.window.event := SDL_WINDOWEVENT_RESIZED;
+-      Event.window.data1 := Disp.W;
+-      Event.window.data2 := Disp.H;
+-      SDL_PushEvent(@Event);
++      RefreshDrawableMetrics;
++      if (WindowW > 0) and (WindowH > 0) and
++         not HasWindowState(SDL_WINDOW_MAXIMIZED or SDL_WINDOW_FULLSCREEN) then
++      begin
++        HasValidSize := true;
++        LastW := WindowW;
++        LastH := WindowH;
++      end;
++      if Assigned(Display) then
++        Display.OnWindowResized();
+     end;
+   end;
+ end;
+@@ -842,8 +937,19 @@ procedure UpdateVideoMode();
+ procedure SetVideoMode(Mode: FullscreenModes);
+   var
+     Disp: TSDL_DisplayMode;
++    PrevMode: FullscreenModes;
++    TargetW, TargetH: integer;
+ begin
+   if Mode = CurrentWindowMode then Exit;
++  PrevMode := CurrentWindowMode;
++  if (PrevMode = Mode_Windowed) and (WindowW > 0) and (WindowH > 0) and
++     not HasWindowState(SDL_WINDOW_MAXIMIZED or SDL_WINDOW_FULLSCREEN) then
++  begin
++    LastW := WindowW;
++    LastH := WindowH;
++    HasValidSize := true;
++  end;
++
+   // SDL may dispatch resize events while changing the window flags. Set the
+   // target mode first so those events cannot treat a fullscreen size as the
+   // size to restore when returning to a window.
+@@ -858,24 +964,43 @@ procedure SetVideoMode(Mode: FullscreenModes);
+     Ini.GetResolutionFullscreen(Disp.W, Disp.H);
+     SDL_SetWindowDisplayMode(screen, @Disp);
+     SDL_SetWindowSize(screen, Disp.W, Disp.H);
++    RefreshDrawableMetrics;
++    if Assigned(Display) then
++      Display.OnWindowResized();
+   end
+   else if Mode = Mode_Borderless then
+   begin
+     // calls window-resize event which updates screen sizes
+     SDL_SetWindowFullscreen(screen, SDL_WINDOW_FULLSCREEN_DESKTOP);
++    RefreshDrawableMetrics;
++    if Assigned(Display) then
++      Display.OnWindowResized();
+   end
+   else if Mode = Mode_Windowed then
+   begin
+-    WindowModeDirty := true; // set window size dirty to restore old size after switching from fullscreen
+-    SDL_SetWindowFullscreen(screen, 0); // calls window-resize event which updates screen sizes
+-
+-    ScreenW := LastW; ScreenH := LastH;
+-    if not HasValidSize then Ini.GetResolution(ScreenW, ScreenH);
+-    // SDL sends resize notifications asynchronously. Keep the render metrics in
+-    // sync now as well, otherwise the first windowed frames still use the
+-    // fullscreen viewport width.
+-    CalculateScreenMetrics;
+-    SDL_SetWindowSize(screen, ScreenW, ScreenH);
++    WindowModeDirty := false;
++    SDL_SetWindowFullscreen(screen, 0);
++    if HasWindowState(SDL_WINDOW_MINIMIZED or SDL_WINDOW_MAXIMIZED) then
++      SDL_RestoreWindow(screen);
++
++    if HasValidSize and (LastW > 0) and (LastH > 0) then
++    begin
++      TargetW := LastW;
++      TargetH := LastH;
++    end
++    else
++      Ini.GetResolution(TargetW, TargetH);
++
++    FitWindowToDisplay(SDL_GetWindowDisplayIndex(screen), TargetW, TargetH);
++    SDL_SetWindowSize(screen, TargetW, TargetH);
++    if HasValidPosition then
++      SDL_SetWindowPosition(screen, LastX, LastY)
++    else
++      SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
++
++    RefreshDrawableMetrics;
++    if Assigned(Display) then
++      Display.OnWindowResized();
+   end;
+ 
+ end;
+@@ -888,7 +1013,15 @@ function SwitchVideoMode(Mode: FullscreenModes): FullscreenModes;
+ end;
+ 
+ procedure OnWindowMoved(x,y: integer);
++var
++  PrevW, PrevH: integer;
+ begin
++  PrevW := ScreenW;
++  PrevH := ScreenH;
++  RefreshDrawableMetrics;
++  if ((ScreenW <> PrevW) or (ScreenH <> PrevH)) and Assigned(Display) then
++    Display.OnWindowResized();
++
+   if CurrentWindowMode <> Mode_Windowed then Exit;
+   if (SDL_GetWindowFlags(screen) and (SDL_WINDOW_MINIMIZED or SDL_WINDOW_MAXIMIZED) <> 0) then Exit;
+ 
+@@ -906,8 +1039,8 @@ procedure OnWindowResized(w,h: integer);
+   begin
+     if not HasValidSize then
+     begin
+-      LastH := ScreenH;
+-      LastW := ScreenW;
++      LastH := WindowH;
++      LastW := WindowW;
+     end;
+ 
+     // restoring from maximized state will additionally call a SDL_WINDOWEVENT_RESIZED event
+@@ -921,25 +1054,18 @@ procedure OnWindowResized(w,h: integer);
+       WindowModeDirty := false;
+     end;
+ 
+-    // override render size
+-    ScreenW := LastW;
+-    ScreenH := LastH;
+-    CalculateScreenMetrics;
+-    SDL_SetWindowPosition(screen, LastX, LastY);
+-
+-    // if there wasn't a windowed mode before, center window
+-    if not HasValidPosition then
+-    begin
++    if (LastW > 0) and (LastH > 0) then
++      SDL_SetWindowSize(screen, LastW, LastH);
++    if HasValidPosition then
++      SDL_SetWindowPosition(screen, LastX, LastY)
++    else
+       SDL_SetWindowPosition(screen, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+-    end;
+   end
+   else
+   begin
+-    // override render size
+-    ScreenW := w; ScreenH := h;
+-    CalculateScreenMetrics;
+     if (CurrentWindowMode = Mode_Windowed) and
+-       not HasWindowState(SDL_WINDOW_MAXIMIZED or SDL_WINDOW_FULLSCREEN) then
++       not HasWindowState(SDL_WINDOW_MAXIMIZED or SDL_WINDOW_FULLSCREEN) and
++       (w > 0) and (h > 0) then
+     begin
+       HasValidSize := true;
+       LastW := w;
+@@ -947,15 +1073,7 @@ procedure OnWindowResized(w,h: integer);
+     end;
+   end;
+ 
+-  if CurrentWindowMode = Mode_Fullscreen then
+-  begin
+-    Screen.W := ScreenW;
+-    Screen.H := ScreenH;
+-  end
+-  else
+-  begin
+-    SDL_SetWindowSize(screen, ScreenW, ScreenH);
+-  end;
++  RefreshDrawableMetrics;
+ 
+   if assigned(Display) then
+   begin
+@@ -1001,7 +1119,17 @@ procedure LoadScreens(Title: string);
+       ScreenLoading.SetStatus(LoadingStatus);
+     end;
+     while SDL_PollEvent(@Event) <> 0 do
+-      ;
++    begin
++      if Event.type_ = SDL_WINDOWEVENT then
++      begin
++        case Event.window.event of
++          SDL_WINDOWEVENT_MOVED: OnWindowMoved(Event.window.data1, Event.window.data2);
++          SDL_WINDOWEVENT_EXPOSED: RefreshDrawableMetrics;
++          SDL_WINDOWEVENT_RESIZED,
++          SDL_WINDOWEVENT_SIZE_CHANGED: OnWindowResized(Event.window.data1, Event.window.data2);
++        end;
++      end;
++    end;
+   end;
+ 
+ begin
+diff --git a/src/base/UMain.pas b/src/base/UMain.pas
+index a949ade..dcd9de9 100644
+--- a/src/base/UMain.pas
++++ b/src/base/UMain.pas
+@@ -437,6 +437,7 @@ procedure CheckEvents;
+   mouseDown: boolean;
+   mouseBtn:  integer;
+   mouseX, mouseY: PInt;
++  ScaledX, ScaledY: integer;
+   KeepGoing: boolean;
+   SuppressKey: boolean;
+   UpdateMouse: boolean;
+@@ -498,35 +499,46 @@ procedure CheckEvents;
+             end;
+           end;
+ 
++          if (WindowW > 0) and (WindowH > 0) and (ScreenW > 0) and (ScreenH > 0) then
++          begin
++            ScaledX := Round(Event.button.x * (ScreenW / WindowW));
++            ScaledY := Round(Event.button.y * (ScreenH / WindowH));
++          end
++          else
++          begin
++            ScaledX := Event.button.x;
++            ScaledY := Event.button.y;
++          end;
++
+           if UpdateMouse then
+           begin
+             // used to update mouse coords and allow the relative mouse emulated by joystick axis motion
+-            if assigned(Joy) then Joy.OnMouseMove(EnsureRange(Event.button.X, 0, 799),
+-                                                  EnsureRange(Event.button.Y, 0,599));
++            if assigned(Joy) then Joy.OnMouseMove(EnsureRange(Event.button.X, 0, Max(0, WindowW - 1)),
++                                                  EnsureRange(Event.button.Y, 0, Max(0, WindowH - 1)));
+ 
+-            Display.MoveCursor(Event.button.X * 800 * Screens / ScreenW,
+-                               Event.button.Y * 600 / ScreenH);
++            Display.MoveCursor(ScaledX * 800 * Screens / ScreenW,
++                               ScaledY * 600 / ScreenH);
+           end;
+ 
+           if not Assigned(Display.NextScreen) then
+           begin //drop input when changing screens
+             if (ScreenPopupError <> nil) and (ScreenPopupError.Visible) then
+-              KeepGoing := ScreenPopupError.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupError.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupInfo <> nil) and (ScreenPopupInfo.Visible) then
+-              KeepGoing := ScreenPopupInfo.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupInfo.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupCheck <> nil) and (ScreenPopupCheck.Visible) then
+-              KeepGoing := ScreenPopupCheck.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupCheck.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupInsertUser <> nil) and (ScreenPopupInsertUser.Visible) then
+-              KeepGoing := ScreenPopupInsertUser.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupInsertUser.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupSendScore <> nil) and (ScreenPopupSendScore.Visible) then
+-              KeepGoing := ScreenPopupSendScore.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupSendScore.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupScoreDownload <> nil) and (ScreenPopupScoreDownload.Visible) then
+-              KeepGoing := ScreenPopupScoreDownload.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupScoreDownload.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else if (ScreenPopupHelp <> nil) and (ScreenPopupHelp.Visible) then
+-              KeepGoing := ScreenPopupHelp.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y)
++              KeepGoing := ScreenPopupHelp.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY)
+             else
+             begin
+-              KeepGoing := Display.ParseMouse(mouseBtn, mouseDown, Event.button.x, Event.button.y);
++              KeepGoing := Display.ParseMouse(mouseBtn, mouseDown, ScaledX, ScaledY);
+ 
+               // if screen wants to exit
+               if not KeepGoing then
+@@ -539,7 +551,9 @@ procedure CheckEvents;
+       begin
+         case Event.window.event of
+           SDL_WINDOWEVENT_MOVED: OnWindowMoved(Event.window.data1, Event.window.data2);
+-          SDL_WINDOWEVENT_RESIZED: OnWindowResized(Event.window.data1, Event.window.data2);
++          SDL_WINDOWEVENT_EXPOSED: RefreshDrawableMetrics;
++          SDL_WINDOWEVENT_RESIZED,
++          SDL_WINDOWEVENT_SIZE_CHANGED: OnWindowResized(Event.window.data1, Event.window.data2);
+         end
+       end;
+       SDL_KEYDOWN, SDL_TEXTINPUT:
+diff --git a/src/lib/SDL2/sdlvideo.inc b/src/lib/SDL2/sdlvideo.inc
+index ca254c9..fd1b5d0 100644
+--- a/src/lib/SDL2/sdlvideo.inc
++++ b/src/lib/SDL2/sdlvideo.inc
+@@ -1203,6 +1203,8 @@ function SDL_GL_GetAttribute(attr: TSDL_GLattr; value: PInt): SInt32 cdecl; exte
+ 
+ function SDL_GL_CreateContext(window: PSDL_Window): TSDL_GLContext cdecl; external SDL_LibName {$IFDEF DELPHI} {$IFDEF MACOS} name '_SDL_GL_CreateContext' {$ENDIF} {$ENDIF};
+ 
++procedure SDL_GL_GetDrawableSize(window: PSDL_Window; w: PInt; h: PInt) cdecl; external SDL_LibName {$IFDEF DELPHI} {$IFDEF MACOS} name '_SDL_GL_GetDrawableSize' {$ENDIF} {$ENDIF};
++
+   {**
+    *  Set up an OpenGL context for rendering into an OpenGL window.
+    *
+diff --git a/src/macos/Info.plist b/src/macos/Info.plist
+index 9a964f3..bd79ed8 100644
+--- a/src/macos/Info.plist
++++ b/src/macos/Info.plist
+@@ -28,6 +28,8 @@
+ 	<string>2026.12.0</string>
+ 	<key>NSAppleScriptEnabled</key>
+ 	<false/>
++	<key>NSHighResolutionCapable</key>
++	<true/>
+ 	<key>NSHumanReadableCopyright</key>
+ 	<string>GPLv2+</string>
+ 	<key>NSMainNibFile</key>

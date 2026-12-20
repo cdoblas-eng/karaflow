@@ -3,32 +3,54 @@
  * Required Notice: Copyright (c) 2026 cdoblas-eng
  * https://polyformproject.org/licenses/noncommercial/1.0.0
  */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/plus-jakarta-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/plus-jakarta-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/plus-jakarta-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   --radius-control: .7rem;
   --radius-card: .9rem;
   color-scheme: dark;
-  color: #f7f8ff;
-  background: #101520;
-  font: 1rem/1.45 system-ui, sans-serif;
+  color: #f5f8fc;
+  background: #0a0f16;
+  font: 1rem/1.45 "Plus Jakarta Sans", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
 main { width: min(100% - 2rem, 27rem); margin: clamp(1.5rem, 7vh, 4rem) auto; }
-header { border-bottom: 1px solid #364157; margin-bottom: 1.4rem; }
+header { border-bottom: 1px solid #28374e; margin-bottom: 1.4rem; }
 h1, h2, p { margin: 0 0 .6rem; }
-h1 { font-size: clamp(1.65rem, 7vw, 2.45rem); letter-spacing: -.055em; }
+h1 { font-size: clamp(1.65rem, 7vw, 2.45rem); letter-spacing: -.04em; }
 h2 { font-size: 1.13rem; }
-.brand { color: #c6f68a; font-size: .76rem; letter-spacing: .14em; font-weight: 750; text-transform: uppercase; }
-p, span, li small { color: #c4cee1; }
-.next { padding: .8rem 1rem; border: 1px solid #40516a; border-radius: var(--radius-card); background: #202a3d; margin: .7rem 0; overflow-wrap: anywhere; }
+.brand { color: #1fd4ff; font-size: .76rem; letter-spacing: .14em; font-weight: 700; text-transform: uppercase; }
+p, span, li small { color: #9eb0c7; }
+.next { padding: .8rem 1rem; border: 1px solid #28374e; border-radius: var(--radius-card); background: #162030; margin: .7rem 0; overflow-wrap: anywhere; }
 .next p { font-size: .8rem; margin-bottom: .15rem; }
 .next strong, .next span, li small { display: block; }
 .next strong { font-size: 1.18rem; }
-button { width: 100%; min-height: 3rem; padding: .5rem; border: 0; border-radius: var(--radius-control); background: #c6f68a; color: #172519; font: inherit; font-weight: 750; cursor: pointer; }
-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-button:disabled { background: #394550; color: #e2e8f4; }
+button { width: 100%; min-height: 3rem; padding: .5rem; border: 0; border-radius: var(--radius-control); background: #ff8a1f; color: #170c04; font: inherit; font-weight: 700; cursor: pointer; }
+button:hover:not(:disabled) { background: #ffa347; }
+button:focus-visible { outline: 2px solid #1fd4ff; outline-offset: 3px; }
+button:disabled { background: #223044; color: #9eb0c7; }
 [hidden], #feedback:empty, .next span:empty { display: none; }
-#feedback { margin-top: .55rem; }
+#feedback { margin-top: .55rem; color: #ffd48a; }
 #queue-title { margin-top: 1.5rem; }
 ol { margin: 0; padding-left: 1.3rem; }
-li { padding: .5rem .3rem; border-bottom: 1px solid #303a50; overflow-wrap: anywhere; }
+li { padding: .5rem .3rem; border-bottom: 1px solid #28374e; overflow-wrap: anywhere; }

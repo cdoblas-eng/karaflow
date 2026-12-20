@@ -12,14 +12,15 @@ type
   end;
 
 const
-  StageBase: TStageColor = (R: 0.051; G: 0.067; B: 0.102);
-  StageHeader: TStageColor = (R: 0.075; G: 0.094; B: 0.145);
-  StageSurface: TStageColor = (R: 0.107; G: 0.133; B: 0.198);
-  StageBorder: TStageColor = (R: 0.205; G: 0.247; B: 0.350);
-  StageSelected: TStageColor = (R: 0.159; G: 0.229; B: 0.173);
-  StageText: TStageColor = (R: 0.969; G: 0.973; B: 1.0);
-  StageMuted: TStageColor = (R: 0.690; G: 0.746; B: 0.840);
-  StageAccent: TStageColor = (R: 0.780; G: 0.965; B: 0.557);
+  StageBase: TStageColor = (R: 0.039; G: 0.059; B: 0.086);
+  StageHeader: TStageColor = (R: 0.067; G: 0.094; B: 0.137);
+  StageSurface: TStageColor = (R: 0.086; G: 0.125; B: 0.188);
+  StageBorder: TStageColor = (R: 0.157; G: 0.216; B: 0.306);
+  StageSelected: TStageColor = (R: 0.169; G: 0.106; B: 0.063);
+  StageText: TStageColor = (R: 0.961; G: 0.973; B: 0.988);
+  StageMuted: TStageColor = (R: 0.620; G: 0.690; B: 0.780);
+  StageAccent: TStageColor = (R: 1.000; G: 0.541; B: 0.122);
+  StageSecondary: TStageColor = (R: 0.122; G: 0.831; B: 1.000);
   StageLaneHeight = 133;
   StageChartLeft = 36;
   StageChartRight = 764;
@@ -31,9 +32,11 @@ const
   StageDuetHeight = 66;
   StageDuetLyricsY = 600 - 2 * StageDuetHeight;
 
-  StageInk: TStageColor = (R: 0.074; G: 0.102; B: 0.064);
+  StageInk: TStageColor = (R: 0.090; G: 0.047; B: 0.016);
 
 function LocalLookEnabled: boolean;
+function LocalIsSpanish: boolean;
+function LocalText(const Spanish, English: UTF8String): UTF8String;
 function LocalPerformanceLook: boolean;
 function LocalSelectorLook: boolean;
 function StageSelectorKeyAt(X, Y: integer): cardinal;
@@ -57,6 +60,22 @@ procedure StageLabel(X, Y, Width, Size: single; const Value: UTF8String;
 procedure StageBackdrop(const Section: UTF8String);
 procedure DrawLocalHome(Selected: integer);
 function LocalHomeAt(X, Y: real): integer;
+procedure DrawLocalPopupCheck(const Message, YesLabel, NoLabel: UTF8String; Selected: integer);
+function LocalPopupCheckAt(X, Y: real): integer;
+function LocalPopupCheckMessage(const Key, Fallback: UTF8String): UTF8String;
+function LocalPopupYesLabel: UTF8String;
+function LocalPopupNoLabel: UTF8String;
+procedure DrawLocalStatMain(TotalSongs, SungSongs, VidSongs, Players: integer;
+  const TopSong, TopArtist, BestSinger: UTF8String; BestAvg: integer;
+  const RecordHolder: UTF8String; RecordScore: integer; Selected: integer);
+function LocalStatMainAt(X, Y: real): integer;
+procedure DrawLocalStatDetail(StatType: integer; Reversed: boolean; Page, TotalPages: integer;
+  const Lines: array of UTF8String; Selected: integer);
+function LocalStatDetailAt(X, Y: real): integer;
+procedure DrawLocalOptions(const DescIDs: array of integer; Selected: integer);
+function LocalOptionsAt(Count: integer; X, Y: real): integer;
+procedure DrawLocalAbout(ShowCredits: boolean; const CreditsText: UTF8String; Selected: integer);
+function LocalAboutAt(X, Y: real): integer;
 
 implementation
 
@@ -67,6 +86,17 @@ uses
 function LocalLookEnabled: boolean;
 begin
   Result := (Screens = 1) and (GetEnvironmentVariable('KARAFLOW_LOBBY_DIR') <> '');
+end;
+
+function LocalIsSpanish: boolean;
+begin
+  Result := (Ini.Language >= 0) and (Ini.Language < Length(ILanguage)) and
+    SameText(ILanguage[Ini.Language], 'Spanish');
+end;
+
+function LocalText(const Spanish, English: UTF8String): UTF8String;
+begin
+  if LocalIsSpanish then Result := Spanish else Result := English;
 end;
 
 function LocalPerformanceLook: boolean;
@@ -268,7 +298,7 @@ begin
   StageFill(0, 0, 800, 81, StageHeader);
   DrawStageLogo(32, 15, 42, 49);
   StageLabel(79, 24, 220, 22, 'KaraFlow', StageText, true);
-  StageLabel(558, 31, 206, 16, Section, StageMuted);
+  StageLabel(558, 31, 206, 16, Section, StageSecondary);
   StageFill(36, 80, 728, 1, StageBorder);
 end;
 
@@ -285,21 +315,24 @@ end;
 
 procedure DrawLocalSelector(const Detail: UTF8String; HasSongs: boolean);
 const
-  Labels: array[0..2] of UTF8String = ('Buscar', 'Menú', 'Listas');
+  LabelsEs: array[0..2] of UTF8String = ('Buscar', 'Menú', 'Listas');
+  LabelsEn: array[0..2] of UTF8String = ('Search', 'Menu', 'Playlists');
   Letters: array[0..2] of UTF8String = ('J', 'M', 'P');
 var I, X: integer;
 begin
-  DrawLocalSongBar('Canciones', Detail, '', 0);
+  DrawLocalSongBar(LocalText('Canciones', 'Songs'), Detail, '', 0);
   StageFill(0, 536, 800, 64, StageHeader);
   StageFill(36, 536, 728, 1, StageBorder);
   if not HasSongs then Exit;
-  StageLabel(36, 555, 355, 17, 'Intro  Elegir     Alt + A–Z  Ir a letra', StageMuted);
-  for I := 0 to High(Labels) do
+  StageLabel(36, 555, 355, 17,
+    LocalText('Intro  Elegir     Alt + A–Z  Ir a letra', 'Enter  Select     Alt + A–Z  Jump to letter'),
+    StageMuted);
+  for I := 0 to High(Letters) do
   begin
     X := SelectorControlX + I * SelectorControlStep;
     StageCard(X, SelectorControlY, SelectorControlWidth, SelectorControlHeight, StageSurface, StageBorder);
-    StageLabel(X + 11, SelectorControlY + 6, 16, 16, Letters[I], StageAccent, true);
-    StageLabel(X + 32, SelectorControlY + 6, 76, 17, Labels[I], StageText, true);
+    StageLabel(X + 11, SelectorControlY + 6, 16, 16, Letters[I], StageSecondary, true);
+    StageLabel(X + 32, SelectorControlY + 6, 76, 17, LocalText(LabelsEs[I], LabelsEn[I]), StageText, true);
   end;
 end;
 
@@ -338,7 +371,7 @@ end;
 
 function StagePlayerLabel(Index: integer): UTF8String;
 begin
-  Result := 'JUGADOR ' + IntToStr(Index + 1);
+  Result := LocalText('JUGADOR ', 'PLAYER ') + IntToStr(Index + 1);
 end;
 
 procedure DrawLocalPlayerBadges(Index: integer; const Name: UTF8String; Score: integer; ShowScore: boolean);
@@ -412,7 +445,8 @@ end;
 
 procedure DrawLocalResults(const Title, Artist: UTF8String; Progress: single);
 const
-  Labels: array[0..2] of UTF8String = ('Notas', 'Frases', 'Notas doradas');
+  LabelsEs: array[0..2] of UTF8String = ('Notas', 'Frases', 'Notas doradas');
+  LabelsEn: array[0..2] of UTF8String = ('Notes', 'Line bonus', 'Golden notes');
   BarTop = 218;
   BarBottom = 539;
   BarWidth = 66;
@@ -425,8 +459,8 @@ var
   Badge: TTexture;
   Eased: single;
 begin
-  StageBackdrop('Fin de la canción');
-  StageLabel(36, 98, 728, 43, 'Marcadores', StageText, true);
+  StageBackdrop(LocalText('Fin de la canción', 'Song finished'));
+  StageLabel(36, 98, 728, 43, LocalText('Marcadores', 'Scores'), StageText, true);
   StageLabel(36, 153, 728, 26, Title, StageText, true);
   StageLabel(37, 185, 727, 18, Artist, StageMuted);
 
@@ -490,7 +524,7 @@ begin
     begin
       RowY := 327 + Part * 34;
       StageRoundedFill(X, RowY + 9, 10, 10, 2.5, Colors[Part]);
-      StageLabel(X + 18, RowY + 3, 151, 18, Labels[Part], StageMuted);
+      StageLabel(X + 18, RowY + 3, 151, 18, LocalText(LabelsEs[Part], LabelsEn[Part]), StageMuted);
       Value := Values[Part];
       StageLabel(X + 178, RowY, 66, 22, IntToStr(Value), StageText, true);
       StageFill(X, RowY + 29, 244, 1, StageBorder);
@@ -498,24 +532,83 @@ begin
     StageLabel(X, 443, 244, 16, 'TOTAL', Accent, true);
     StageLabel(X, 466, 244, 62, IntToStr(Player[I].ScoreTotalInt), StageText, true);
   end;
-  StageLabel(36, 559, 420, 16, 'Intro  Continuar', StageMuted);
+  StageLabel(36, 559, 420, 16, LocalText('Intro  Continuar', 'Enter  Continue'), StageMuted);
+end;
+
+procedure StageGlassCard(X, Y, W, H: single; const Fill, Border: TStageColor;
+                         FillAlpha, BorderAlpha: single);
+begin
+  StageRoundedFill(X, Y, W, H, 11, Border, BorderAlpha);
+  StageRoundedFill(X + 1, Y + 1, W - 2, H - 2, 10, Fill, FillAlpha);
+end;
+
+procedure DrawHomeBackdrop;
+var
+  Bg, Mark: TTexture;
+  Ratio, Width, Height: single;
+begin
+  Renderer.SetClearColor(StageBase.R, StageBase.G, StageBase.B, 1);
+  Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
+  Bg := Renderer.GetTexture(ResourcesPath.Append('icons/karaflow-home-bg.jpg'),
+    TEXTURE_TYPE_PLAIN);
+  try
+    Bg.X := 0;
+    Bg.Y := 0;
+    Bg.W := 800;
+    Bg.H := 600;
+    Bg.Z := 0;
+    Bg.Alpha := 1;
+    Renderer.DrawTexture(Bg);
+  finally
+    Bg.Free;
+  end;
+  Ratio := (RenderW / RenderH) * (ScreenH / ScreenW);
+  Height := 470;
+  Width := Height * Ratio;
+  Mark := Renderer.GetTexture(ResourcesPath.Append('icons/karaflow-home-mark.png'),
+    TEXTURE_TYPE_TRANSPARENT);
+  try
+    Mark.X := (800 - Width) / 2;
+    Mark.Y := (600 - Height) / 2;
+    Mark.W := Width;
+    Mark.H := Height;
+    Mark.Z := 0;
+    Mark.Alpha := 0.22;
+    Renderer.DrawTexture(Mark);
+  finally
+    Mark.Free;
+  end;
 end;
 
 procedure HomeRect(Index: integer; out X, Y, W, H: integer);
 begin
-  if Index < 3 then
-  begin
-    W := 232;
-    H := 119;
-    X := 36 + Index * 248;
-    Y := 286;
-  end
+  case Index of
+    0:
+    begin
+      X := 36;
+      Y := 140;
+      W := 428;
+      H := 268;
+    end;
+    1:
+    begin
+      X := 482;
+      Y := 140;
+      W := 282;
+      H := 125;
+    end;
+    2:
+    begin
+      X := 482;
+      Y := 283;
+      W := 282;
+      H := 125;
+    end;
   else
-  begin
     W := 136;
-    H := 56;
+    H := 54;
     X := 36 + (Index - 3) * 148;
-    Y := 454;
+    Y := 478;
   end;
 end;
 
@@ -532,38 +625,589 @@ end;
 
 procedure DrawLocalHome(Selected: integer);
 const
-  Names: array[0..7] of UTF8String = ('Cantar', 'Party', 'Jukebox',
+  NamesEs: array[0..7] of UTF8String = ('Cantar', 'Party', 'Jukebox',
     'Estadísticas', 'Editor', 'Ajustes', 'Acerca de', 'Salir');
-  Descriptions: array[0..2] of UTF8String = ('Karaoke libre', 'Competición por rondas', 'Reproducir la biblioteca');
+  NamesEn: array[0..7] of UTF8String = ('Sing', 'Party', 'Jukebox',
+    'Stats', 'Editor', 'Settings', 'About', 'Quit');
+  DescriptionsEs: array[0..2] of UTF8String = (
+    'Karaoke libre · 1 o 2 micrófonos',
+    'Competición por rondas',
+    'Reproducir la biblioteca');
+  DescriptionsEn: array[0..2] of UTF8String = (
+    'Free karaoke · 1 or 2 microphones',
+    'Round-based competition',
+    'Play through your library');
 var
   I, X, Y, W, H: integer;
-  Color, Border: TStageColor;
+  Color: TStageColor;
 begin
-  StageBackdrop('Inicio');
-  StageLabel(36, 113, 710, 52, 'Empieza a cantar', StageText, true);
-  StageLabel(38, 182, 720, 20, 'Abre el mando privado en el panel del Mac para dirigir la sesión.', StageMuted);
-  StageLabel(36, 248, 710, 17, 'MODOS DE KARAOKE', StageMuted, true);
-  for I := 0 to High(Names) do
+  DrawHomeBackdrop;
+
+  // Integrated top-left brand (no top bar, no divider)
+  StageGlassCard(36, 30, 44, 44, StageHeader, StageBorder, 0.88, 0.75);
+  DrawStageLogo(39, 33, 38, 38);
+  StageLabel(92, 28, 260, 24, 'KaraFlow', StageText, true);
+  StageLabel(92, 56, 260, 15, LocalText('Empieza a cantar', 'Start singing'), StageSecondary, true);
+
+  // Subtle top-right session hint pill
+  StageGlassCard(456, 36, 308, 32, StageHeader, StageBorder, 0.76, 0.65);
+  StageLabel(470, 43, 280, 14,
+    LocalText('Mando privado disponible en el Mac', 'Private host remote available on Mac'), StageMuted);
+
+  for I := 0 to High(NamesEs) do
   begin
     HomeRect(I, X, Y, W, H);
     if I = Selected then
     begin
-      StageCard(X, Y, W, H, StageSelected, StageAccent);
-      StageRoundedFill(X + 7, Y + 7, 3, H - 14, 1.5, StageAccent);
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.88, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
       Color := StageAccent;
     end
     else
     begin
-      Border := StageBorder;
-      StageCard(X, Y, W, H, StageSurface, Border);
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.78, 0.68);
       Color := StageText;
     end;
-    if I < 3 then
+    if I = 0 then
     begin
-      StageLabel(X + 17, Y + 22, W - 34, 30, Names[I], Color, true);
-      StageLabel(X + 17, Y + 65, W - 34, 17, Descriptions[I], StageMuted);
+      StageLabel(X + 24, Y + 24, W - 44, 14, LocalText('PRINCIPAL', 'FEATURED'), StageSecondary, true);
+      StageLabel(X + 24, Y + 52, W - 44, 44, LocalText(NamesEs[I], NamesEn[I]), Color, true);
+      StageLabel(X + 24, Y + H - 44, W - 44, 17, LocalText(DescriptionsEs[I], DescriptionsEn[I]), StageMuted);
     end
-    else StageLabel(X + 12, Y + 13, W - 24, 17, Names[I], Color, true);
+    else if I < 3 then
+    begin
+      StageLabel(X + 20, Y + 24, W - 36, 28, LocalText(NamesEs[I], NamesEn[I]), Color, true);
+      StageLabel(X + 20, Y + 66, W - 36, 16, LocalText(DescriptionsEs[I], DescriptionsEn[I]), StageMuted);
+    end
+    else StageLabel(X + 14, Y + 14, W - 26, 16, LocalText(NamesEs[I], NamesEn[I]), Color, true);
+  end;
+end;
+
+function LocalPopupCheckMessage(const Key, Fallback: UTF8String): UTF8String;
+begin
+  if (Key = 'MSG_QUIT_USDX') and LocalIsSpanish then Exit('¿Quieres salir de KaraFlow?');
+  Result := Fallback;
+end;
+
+function LocalPopupYesLabel: UTF8String;
+begin
+  Result := Language.Translate('SONG_MENU_YES');
+end;
+
+function LocalPopupNoLabel: UTF8String;
+begin
+  Result := Language.Translate('SONG_MENU_NO');
+end;
+
+procedure PopupCheckButtonRect(Index: integer; out X, Y, W, H: integer);
+begin
+  W := 180;
+  H := 52;
+  Y := 342;
+  if Index = 0 then X := 212 else X := 408;
+end;
+
+function LocalPopupCheckAt(X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to 1 do
+  begin
+    PopupCheckButtonRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure DrawLocalPopupCheck(const Message, YesLabel, NoLabel: UTF8String; Selected: integer);
+var
+  I, X, Y, W, H: integer;
+  Caption: UTF8String;
+  Color: TStageColor;
+  LabelX: single;
+begin
+  Renderer.DrawQuad(0, 0, 0, 800, 600, StageBase.R, StageBase.G, StageBase.B, 0.72);
+  StageGlassCard(180, 174, 440, 248, StageHeader, StageBorder, 0.96, 0.92);
+  StageRoundedFill(204, 177, 392, 3, 1.5, StageSecondary);
+  StageLabel(212, 198, 376, 14, LocalText('CONFIRMACIÓN', 'CONFIRMATION'), StageSecondary, true);
+  StageLabel(212, 236, 376, 26, Message, StageText, true);
+
+  for I := 0 to 1 do
+  begin
+    PopupCheckButtonRect(I, X, Y, W, H);
+    if I = 0 then Caption := YesLabel else Caption := NoLabel;
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.94, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.86, 0.75);
+      Color := StageText;
+    end;
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(19);
+    LabelX := X + Max(16.0, (W - TextWidth(Caption)) / 2);
+    StageLabel(LabelX, Y + 13, W - 24, 19, Caption, Color, true);
+  end;
+end;
+
+procedure DrawAmbientHeader(const Section, Hint: UTF8String);
+var
+  PillW, PillX: single;
+begin
+  StageGlassCard(36, 30, 44, 44, StageHeader, StageBorder, 0.88, 0.75);
+  DrawStageLogo(39, 33, 38, 38);
+  StageLabel(92, 28, 340, 24, 'KaraFlow', StageText, true);
+  StageLabel(92, 56, 340, 15, Section, StageSecondary, true);
+  if Hint <> '' then
+  begin
+    SetFontFamily(0);
+    SetFontStyle(0);
+    SetFontSize(14);
+    PillW := Min(320.0, Max(136.0, TextWidth(Hint) + 28));
+    PillX := 764 - PillW;
+    StageGlassCard(PillX, 36, PillW, 32, StageHeader, StageBorder, 0.76, 0.65);
+    StageLabel(PillX + 14, 43, PillW - 28, 14, Hint, StageMuted);
+  end;
+end;
+
+procedure StageWrappedText(X, Y, Width, Size, LineHeight: single; const Value: UTF8String;
+                           const Color: TStageColor; MaxLines: integer);
+var
+  Rest, WordStr, Line, Candidate: UTF8String;
+  SpacePos, LineIdx: integer;
+begin
+  SetFontFamily(0);
+  SetFontStyle(0);
+  SetFontSize(Size);
+  Rest := Trim(Value);
+  Line := '';
+  LineIdx := 0;
+  while (Rest <> '') and (LineIdx < MaxLines) do
+  begin
+    SpacePos := Pos(' ', Rest);
+    if SpacePos > 0 then
+    begin
+      WordStr := Copy(Rest, 1, SpacePos - 1);
+      Rest := TrimLeft(Copy(Rest, SpacePos + 1, Length(Rest)));
+    end
+    else
+    begin
+      WordStr := Rest;
+      Rest := '';
+    end;
+    if WordStr = '' then Continue;
+    if Line = '' then Candidate := WordStr else Candidate := Line + ' ' + WordStr;
+    if (TextWidth(Candidate) <= Width) or (Line = '') then
+      Line := Candidate
+    else
+    begin
+      StageLabel(X, Y + LineIdx * LineHeight, Width, Size, Line, Color);
+      Inc(LineIdx);
+      Line := WordStr;
+    end;
+  end;
+  if (Line <> '') and (LineIdx < MaxLines) then
+  begin
+    if (Rest <> '') then Line := Line + UTF8String('…');
+    StageLabel(X, Y + LineIdx * LineHeight, Width, Size, Line, Color);
+  end;
+end;
+
+procedure StatMainButtonRect(Index: integer; out X, Y, W, H: integer);
+begin
+  X := 502;
+  W := 262;
+  H := 64;
+  if Index < 4 then Y := 118 + Index * 76
+  else Y := 458;
+end;
+
+function LocalStatMainAt(X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to 4 do
+  begin
+    StatMainButtonRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure DrawLocalStatMain(TotalSongs, SungSongs, VidSongs, Players: integer;
+  const TopSong, TopArtist, BestSinger: UTF8String; BestAvg: integer;
+  const RecordHolder: UTF8String; RecordScore: integer; Selected: integer);
+const
+  LabelsEs: array[0..4] of UTF8String = (
+    'Mejores puntuaciones',
+    'Mejores cantantes',
+    'Canciones más cantadas',
+    'Grupos más cantados',
+    'Volver al inicio');
+  LabelsEn: array[0..4] of UTF8String = (
+    'Best scores',
+    'Best singers',
+    'Most sung songs',
+    'Most sung bands',
+    'Back to home');
+  SubsEs: array[0..4] of UTF8String = (
+    'Ranking de récords',
+    'Media por jugador',
+    'Favoritas de la sala',
+    'Artistas más pedidos',
+    'Regresar al menú principal');
+  SubsEn: array[0..4] of UTF8String = (
+    'Top score records',
+    'Average per player',
+    'Room favorites',
+    'Most requested artists',
+    'Return to main menu');
+var
+  I, X, Y, W, H: integer;
+  Color: TStageColor;
+  SongLine, SingerLine, RecordLine: UTF8String;
+begin
+  DrawHomeBackdrop;
+  DrawAmbientHeader(LocalText('Estadísticas', 'Stats'), LocalText('Esc  Volver', 'Esc  Back'));
+
+  // Left summary card
+  StageGlassCard(36, 118, 448, 404, StageHeader, StageBorder, 0.86, 0.78);
+  StageRoundedFill(56, 121, 408, 3, 1.5, StageSecondary);
+  StageLabel(58, 138, 404, 14, LocalText('RESUMEN DE LA BIBLIOTECA', 'LIBRARY SUMMARY'), StageSecondary, true);
+
+  // 3 compact metric tiles
+  StageGlassCard(58, 168, 126, 78, StageSurface, StageBorder, 0.85, 0.70);
+  StageLabel(70, 178, 102, 28, IntToStr(TotalSongs), StageText, true);
+  StageLabel(70, 214, 102, 13, LocalText('Canciones', 'Songs'), StageMuted);
+
+  StageGlassCard(196, 168, 126, 78, StageSurface, StageBorder, 0.85, 0.70);
+  StageLabel(208, 178, 102, 28, IntToStr(SungSongs), StageAccent, true);
+  StageLabel(208, 214, 102, 13, LocalText('Cantadas', 'Sung'), StageMuted);
+
+  StageGlassCard(334, 168, 126, 78, StageSurface, StageBorder, 0.85, 0.70);
+  StageLabel(346, 178, 102, 28, IntToStr(VidSongs), StageSecondary, true);
+  StageLabel(346, 214, 102, 13, LocalText('Con vídeo', 'With video'), StageMuted);
+
+  // Highlight rows
+  if (TopSong <> '') and (TopSong <> '-') then
+    SongLine := TopSong + UTF8String(' · ') + TopArtist
+  else
+    SongLine := LocalText('Todavía sin canciones registradas', 'No songs sung yet');
+  StageLabel(58, 268, 404, 13, LocalText('CANCIÓN MÁS CANTADA', 'MOST SUNG SONG'), StageMuted, true);
+  StageLabel(58, 288, 404, 18, SongLine, StageText, true);
+  StageFill(58, 318, 404, 1, StageBorder);
+
+  if (BestSinger <> '') and (BestSinger <> '-') then
+    SingerLine := BestSinger + UTF8String(' (') + IntToStr(BestAvg) +
+      LocalText(' pts de media)', ' avg pts)')
+  else
+    SingerLine := LocalText('Todavía sin cantantes (', 'No singers yet (') + IntToStr(Players) + ')';
+  StageLabel(58, 334, 404, 13, LocalText('MEJOR CANTANTE', 'BEST SINGER'), StageMuted, true);
+  StageLabel(58, 354, 404, 18, SingerLine, StageText, true);
+  StageFill(58, 384, 404, 1, StageBorder);
+
+  if (RecordHolder <> '') and (RecordHolder <> '-') and (RecordScore > 0) then
+    RecordLine := RecordHolder + UTF8String(' · ') + IntToStr(RecordScore) + UTF8String(' pts')
+  else
+    RecordLine := LocalText('Sin récord todavía', 'No high score yet');
+  StageLabel(58, 400, 404, 13, LocalText('RÉCORD DE PUNTUACIÓN', 'HIGH SCORE'), StageMuted, true);
+  StageLabel(58, 420, 404, 20, RecordLine, StageAccent, true);
+
+  // Right navigation cards
+  for I := 0 to 4 do
+  begin
+    StatMainButtonRect(I, X, Y, W, H);
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.80, 0.70);
+      Color := StageText;
+    end;
+    StageLabel(X + 18, Y + 12, W - 32, 18, LocalText(LabelsEs[I], LabelsEn[I]), Color, true);
+    StageLabel(X + 18, Y + 36, W - 32, 13, LocalText(SubsEs[I], SubsEn[I]), StageMuted);
+  end;
+end;
+
+procedure StatDetailButtonRect(Index: integer; out X, Y, W, H: integer);
+begin
+  W := 170;
+  H := 46;
+  Y := 520;
+  X := 36 + Index * 186;
+end;
+
+function LocalStatDetailAt(X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to 3 do
+  begin
+    StatDetailButtonRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure DrawLocalStatDetail(StatType: integer; Reversed: boolean; Page, TotalPages: integer;
+  const Lines: array of UTF8String; Selected: integer);
+const
+  TitlesEs: array[0..3] of UTF8String = (
+    'Mejores puntuaciones',
+    'Mejores cantantes',
+    'Canciones más cantadas',
+    'Grupos más cantados');
+  TitlesEn: array[0..3] of UTF8String = (
+    'Best scores',
+    'Best singers',
+    'Most sung songs',
+    'Most sung bands');
+  ButtonsEs: array[0..3] of UTF8String = (
+    'Siguiente', 'Anterior', 'Invertir orden', 'Volver');
+  ButtonsEn: array[0..3] of UTF8String = (
+    'Next', 'Previous', 'Reverse order', 'Back');
+var
+  I, X, Y, W, H, Shown: integer;
+  Title, PageHint, Caption: UTF8String;
+  Color: TStageColor;
+  LabelX: single;
+begin
+  DrawHomeBackdrop;
+  if (StatType >= 0) and (StatType <= 3) then
+    Title := LocalText(TitlesEs[StatType], TitlesEn[StatType])
+  else
+    Title := LocalText('Estadísticas', 'Stats');
+  if Reversed then Title := Title + LocalText(' · Inverso', ' · Reversed');
+  if TotalPages > 0 then
+    PageHint := Format(LocalText('Página %d de %d', 'Page %d of %d'), [Page + 1, TotalPages])
+  else
+    PageHint := LocalText('Sin registros', 'No entries');
+  DrawAmbientHeader(Title, PageHint);
+
+  StageGlassCard(36, 114, 728, 386, StageHeader, StageBorder, 0.86, 0.78);
+  StageRoundedFill(56, 117, 688, 3, 1.5, StageSecondary);
+
+  Shown := 0;
+  for I := 0 to High(Lines) do
+  begin
+    if Trim(Lines[I]) = '' then Continue;
+    Y := 136 + Shown * 35;
+    if Y > 466 then Break;
+    StageLabel(58, Y + 4, 684, 17, Lines[I], StageText, Shown = 0);
+    if Shown < 9 then StageFill(58, Y + 32, 684, 1, StageBorder);
+    Inc(Shown);
+  end;
+  if Shown = 0 then
+    StageLabel(58, 282, 684, 20,
+      LocalText('Todavía no hay datos registrados en este ranking.', 'No entries recorded in this ranking yet.'),
+      StageMuted);
+
+  for I := 0 to 3 do
+  begin
+    StatDetailButtonRect(I, X, Y, W, H);
+    Caption := LocalText(ButtonsEs[I], ButtonsEn[I]);
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.80, 0.70);
+      Color := StageText;
+    end;
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(16);
+    LabelX := X + Max(14.0, (W - TextWidth(Caption)) / 2);
+    StageLabel(LabelX, Y + 12, W - 24, 16, Caption, Color, true);
+  end;
+end;
+
+procedure OptionCardRect(Index: integer; out X, Y, W, H: integer);
+var Col, Row: integer;
+begin
+  Col := Index mod 3;
+  Row := Index div 3;
+  W := 232;
+  H := 82;
+  X := 36 + Col * 248;
+  Y := 120 + Row * 98;
+end;
+
+function LocalOptionsAt(Count: integer; X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to Count - 1 do
+  begin
+    OptionCardRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure OptionMeta(DescID: integer; out Title, Subtitle: UTF8String);
+begin
+  case DescID of
+    OPTIONS_DESC_INDEX_GAME:
+      begin Title := LocalText('Juego', 'Game'); Subtitle := LocalText('Idioma, dificultad y modos', 'Language, difficulty & modes'); end;
+    OPTIONS_DESC_INDEX_GRAPHICS:
+      begin Title := LocalText('Gráficos', 'Graphics'); Subtitle := LocalText('Pantalla, resolución y vídeo', 'Display, resolution & video'); end;
+    OPTIONS_DESC_INDEX_SOUND:
+      begin Title := LocalText('Sonido', 'Sound'); Subtitle := LocalText('Volumen, música y efectos', 'Volume, music & effects'); end;
+    OPTIONS_DESC_INDEX_INPUT:
+      begin Title := LocalText('Entrada', 'Input'); Subtitle := LocalText('Teclado, ratón y mandos', 'Keyboard, mouse & controllers'); end;
+    OPTIONS_DESC_INDEX_LYRICS:
+      begin Title := LocalText('Letras', 'Lyrics'); Subtitle := LocalText('Fuente, estilo y efectos', 'Font, style & effects'); end;
+    OPTIONS_DESC_INDEX_THEMES:
+      begin Title := LocalText('Temas', 'Themes'); Subtitle := LocalText('Apariencia y diseño', 'Appearance & layout'); end;
+    OPTIONS_DESC_INDEX_RECORD:
+      begin Title := LocalText('Micrófonos', 'Record'); Subtitle := LocalText('Dispositivos y canales de voz', 'Audio input & voice channels'); end;
+    OPTIONS_DESC_INDEX_ADVANCED:
+      begin Title := LocalText('Avanzado', 'Advanced'); Subtitle := LocalText('Sincronización y ajustes', 'Sync & technical settings'); end;
+    OPTIONS_DESC_INDEX_NETWORK:
+      begin Title := LocalText('Red', 'Network'); Subtitle := LocalText('Marcadores y perfiles online', 'Online scores & profiles'); end;
+    OPTIONS_DESC_INDEX_WEBCAM:
+      begin Title := LocalText('Cámara', 'Webcam'); Subtitle := LocalText('Fondo de webcam en directo', 'Live webcam background'); end;
+    OPTIONS_DESC_INDEX_JUKEBOX:
+      begin Title := 'Jukebox'; Subtitle := LocalText('Reproducción de biblioteca', 'Library playback'); end;
+    OPTIONS_DESC_INDEX_BACK:
+      begin Title := LocalText('Volver', 'Back'); Subtitle := LocalText('Guardar e ir al inicio', 'Save & return home'); end;
+  else
+    Title := LocalText('Ajuste', 'Option');
+    Subtitle := '';
+  end;
+end;
+
+procedure DrawLocalOptions(const DescIDs: array of integer; Selected: integer);
+var
+  I, X, Y, W, H: integer;
+  Title, Subtitle: UTF8String;
+  Color: TStageColor;
+begin
+  DrawHomeBackdrop;
+  DrawAmbientHeader(LocalText('Ajustes', 'Settings'), LocalText('Esc  Guardar y volver', 'Esc  Save & back'));
+
+  for I := 0 to High(DescIDs) do
+  begin
+    OptionCardRect(I, X, Y, W, H);
+    OptionMeta(DescIDs[I], Title, Subtitle);
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.80, 0.70);
+      Color := StageText;
+    end;
+    StageLabel(X + 18, Y + 16, W - 32, 20, Title, Color, true);
+    StageLabel(X + 18, Y + 46, W - 32, 13, Subtitle, StageMuted);
+  end;
+
+  StageLabel(36, 540, 728, 15,
+    LocalText('↑ ↓ ← →  Navegar     Intro  Abrir     Esc  Guardar y volver',
+              '↑ ↓ ← →  Navigate     Enter  Open     Esc  Save & back'),
+    StageMuted);
+end;
+
+procedure AboutButtonRect(Index: integer; out X, Y, W, H: integer);
+begin
+  W := 220;
+  H := 48;
+  Y := 516;
+  if Index = 0 then X := 36 else X := 272;
+end;
+
+function LocalAboutAt(X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to 1 do
+  begin
+    AboutButtonRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure DrawLocalAbout(ShowCredits: boolean; const CreditsText: UTF8String; Selected: integer);
+var
+  I, X, Y, W, H: integer;
+  Caption: UTF8String;
+  Color: TStageColor;
+  LabelX: single;
+begin
+  DrawHomeBackdrop;
+  DrawAmbientHeader(LocalText('Acerca de', 'About'), LocalText('Esc  Volver', 'Esc  Back'));
+
+  StageGlassCard(36, 118, 728, 376, StageHeader, StageBorder, 0.86, 0.78);
+  StageRoundedFill(56, 121, 688, 3, 1.5, StageSecondary);
+
+  if not ShowCredits then
+  begin
+    StageGlassCard(62, 148, 84, 84, StageSurface, StageBorder, 0.88, 0.78);
+    DrawStageLogo(68, 154, 72, 72);
+    StageLabel(166, 154, 560, 34, 'KaraFlow', StageText, true);
+    StageLabel(166, 198, 560, 17,
+      LocalText('Karaoke local con cola móvil por QR sobre UltraStar Deluxe',
+                'Local karaoke with QR mobile queue powered by UltraStar Deluxe'),
+      StageSecondary, true);
+
+    StageWrappedText(62, 256, 676, 17, 26,
+      LocalText(
+        'KaraFlow conecta UltraStar Deluxe con una web local en tu red Wi-Fi para organizar sesiones de karaoke desde el salón. Los invitados buscan canciones y piden turno desde el móvil, mientras el anfitrión controla la cola desde su mando privado.',
+        'KaraFlow connects UltraStar Deluxe with a local web app on your Wi-Fi network for living-room karaoke sessions. Guests browse songs and request turns from their phones while the host manages the queue from a private remote.'),
+      StageText, 4);
+
+    StageFill(62, 382, 676, 1, StageBorder);
+    StageLabel(62, 400, 676, 14, LocalText('LICENCIAS', 'LICENSES'), StageSecondary, true);
+    StageWrappedText(62, 424, 676, 14, 22,
+      LocalText(
+        'Motor UltraStar Deluxe y parches bajo GNU GPL v2 o posterior. Web local, lanzador y diseño de KaraFlow bajo PolyForm Noncommercial 1.0.0. Tipografía Plus Jakarta Sans bajo SIL OFL 1.1.',
+        'UltraStar Deluxe engine and patches under GNU GPL v2 or later. Local web app, launcher, and KaraFlow design under PolyForm Noncommercial 1.0.0. Plus Jakarta Sans typeface under SIL OFL 1.1.'),
+      StageMuted, 3);
+  end
+  else
+  begin
+    StageLabel(62, 142, 676, 14, LocalText('CRÉDITOS DEL MOTOR', 'ENGINE CREDITS'), StageSecondary, true);
+    StageLabel(62, 166, 676, 26, LocalText('Comunidad UltraStar Deluxe', 'UltraStar Deluxe Community'), StageText, true);
+    StageWrappedText(62, 212, 676, 15, 24, CreditsText, StageMuted, 11);
+  end;
+
+  for I := 0 to 1 do
+  begin
+    AboutButtonRect(I, X, Y, W, H);
+    if I = 0 then
+    begin
+      if ShowCredits then Caption := LocalText('Ver información', 'Show overview')
+      else Caption := LocalText('Ver créditos', 'Show credits');
+    end
+    else Caption := LocalText('Volver al inicio', 'Back to home');
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.80, 0.70);
+      Color := StageText;
+    end;
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(16);
+    LabelX := X + Max(14.0, (W - TextWidth(Caption)) / 2);
+    StageLabel(LabelX, Y + 13, W - 24, 16, Caption, Color, true);
   end;
 end;
 

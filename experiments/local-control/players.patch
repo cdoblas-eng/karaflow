@@ -382,10 +382,10 @@ index 5e161e7..942f59b 100644
 +  end;
 +
 +begin
-+  StageBackdrop('Configuración');
-+  StageLabel(36, 84, 728, 31, 'Jugadores', StageText, true);
++  StageBackdrop(LocalText('Configuración', 'Setup'));
++  StageLabel(36, 84, 728, 31, LocalText('Jugadores', 'Players'), StageText, true);
 +  StageCard(36, 116, 728, 421, StageHeader, StageBorder);
-+  DrawSlide(PlayersCount, 'Número de jugadores');
++  DrawSlide(PlayersCount, LocalText('Número de jugadores', 'Number of players'));
 +
 +  for I := 0 to UIni.IPlayersVals[CountIndex] - 1 do
 +  begin
@@ -413,7 +413,7 @@ index 5e161e7..942f59b 100644
 +
 +  StageLabel(98, 287, 155, 18, 'Avatar', StageMuted);
 +  with Button[PlayerAvatar] do ControlCard(X, Y, W, H, Selected);
-+  AvatarName := 'Avatar de jugador';
++  AvatarName := LocalText('Avatar de jugador', 'Player avatar');
 +  if PlayerAvatars[PlayerIndex] > 0 then
 +    AvatarName := ChangeFileExt(AvatarsList[PlayerAvatars[PlayerIndex]].GetName.ToUTF8, '');
 +  with Button[PlayerAvatar] do
@@ -426,17 +426,17 @@ index 5e161e7..942f59b 100644
 +    Button[PlayerAvatarButton[I]].Reflection := SavedReflection;
 +  end;
 +
-+  StageLabel(179, 445, 83, 18, 'Nombre', StageMuted);
++  StageLabel(179, 445, 83, 18, LocalText('Nombre', 'Name'), StageMuted);
 +  with Button[PlayerName] do ControlCard(X, Y, W, H, Selected);
 +  Button[PlayerName].Text[0].Draw;
 +  DrawSlide(PlayerColor, 'Color');
-+  DrawSlide(PlayerSelectLevel, 'Dificultad');
++  DrawSlide(PlayerSelectLevel, LocalText('Dificultad', 'Difficulty'));
 +
 +  StageFill(0, 545, 800, 55, StageHeader);
 +  StageFill(36, 545, 728, 1, StageBorder);
-+  StageLabel(36, 560, 500, 16, '↑ ↓  Navegar     ← →  Cambiar     Esc  Volver', StageMuted);
++  StageLabel(36, 560, 500, 16, LocalText('↑ ↓  Navegar     ← →  Cambiar     Esc  Volver', '↑ ↓  Navigate     ← →  Change     Esc  Back'), StageMuted);
 +  StageCard(StageConfirmX, StageConfirmY, StageConfirmWidth, StageConfirmHeight, StageSelected, StageAccent);
-+  StageLabel(602, 560, 154, 18, 'Intro  Confirmar', StageText, true);
++  StageLabel(602, 560, 154, 18, LocalText('Intro  Confirmar', 'Enter  Confirm'), StageText, true);
 +end;
 +
  function TScreenName.Draw: boolean;

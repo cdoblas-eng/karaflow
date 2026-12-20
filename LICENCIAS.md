@@ -10,6 +10,8 @@ Los [recursos gráficos originales de Karaflow](experiments/local-control/art/) 
 
 Los [retratos de la galería de avatares](experiments/local-control/art/avatars/README.md) proceden de fuentes de dominio público y se acompañan de sus créditos.
 
+La tipografía **Plus Jakarta Sans** incluida en la interfaz y en la web local se distribuye bajo la [SIL Open Font License 1.1](licenses/PlusJakartaSans-OFL.txt).
+
 ## UltraStar Deluxe
 
 Los [parches del motor y los módulos Pascal `ULocal*.pas`](experiments/local-control/) que se integran en UltraStar Deluxe se distribuyen bajo la GNU General Public License, versión 2 o posterior, conforme a los avisos de los archivos afectados. Se incluyen el [texto de la GPL v2](licenses/USDX-GPL-2.0.txt) y los [créditos de USDX](licenses/USDX-COPYRIGHT.txt).

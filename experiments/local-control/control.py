@@ -47,7 +47,7 @@ def configure(root, device, channels):
     (cfg / 'config.ini').write_text(f"""[Game]
 Players=2
 Tabs=Off
-Language=English
+Language=Spanish
 [Graphics]
 FullScreen=Off
 Resolution=800x600
@@ -63,6 +63,9 @@ SyncTo=Music
 DeviceName[1]={device}
 Channel1[1]=1
 Channel2[1]={2 if channels == 2 else 0}
+[PlayerColor]
+P1=5
+P2=1
 """, encoding='utf-8')
 
 

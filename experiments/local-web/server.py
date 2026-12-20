@@ -178,6 +178,9 @@ class Handler(BaseHTTPRequestHandler):
             '/catalog.js': ('catalog.js', 'text/javascript'),
             '/favicon.png': ('favicon.png', 'image/png'),
             '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png'),
+            '/plus-jakarta-sans-400.woff2': ('plus-jakarta-sans-400.woff2', 'font/woff2'),
+            '/plus-jakarta-sans-600.woff2': ('plus-jakarta-sans-600.woff2', 'font/woff2'),
+            '/plus-jakarta-sans-700.woff2': ('plus-jakarta-sans-700.woff2', 'font/woff2'),
         }
         if self.path in assets or self.path in shared:
             filename, media_type = assets.get(self.path) or shared[self.path]

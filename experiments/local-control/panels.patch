@@ -1,0 +1,268 @@
+diff --git a/src/screens/UScreenAbout.pas b/src/screens/UScreenAbout.pas
+index 264d87d..dafb5dd 100644
+--- a/src/screens/UScreenAbout.pas
++++ b/src/screens/UScreenAbout.pas
+@@ -51,6 +51,8 @@   TScreenAbout = class(TMenu)
+       procedure ShowCreditsInAbout;
+       constructor Create; override;
+       function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
++      function ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean; override;
++      function Draw: boolean; override;
+       procedure OnShow; override;
+       procedure OnHide; override;
+ 
+@@ -68,6 +70,7 @@ implementation
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   USong,
+   USongs,
+@@ -151,6 +154,31 @@ function TScreenAbout.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Press
+   end;
+ end;
+ 
++function TScreenAbout.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Hit: integer;
++begin
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  Hit := LocalAboutAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if Hit < 0 then Exit;
++  if Hit <> Interaction then SetInteraction(Hit);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
++end;
++
++function TScreenAbout.Draw: boolean;
++begin
++  if LocalLookEnabled then
++  begin
++    DrawLocalAbout(ShowCreditsRequested, Text[0].Text, Interaction);
++    Result := true;
++    Exit;
++  end;
++  Result := inherited Draw;
++end;
++
+ constructor TScreenAbout.Create;
+ begin
+   inherited Create;
+diff --git a/src/screens/UScreenOptions.pas b/src/screens/UScreenOptions.pas
+index 578e929..259c9cf 100644
+--- a/src/screens/UScreenOptions.pas
++++ b/src/screens/UScreenOptions.pas
+@@ -69,6 +69,8 @@   TScreenOptions = class(TMenu)
+       TextDescription:    integer;
+       constructor Create; override;
+       function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
++      function ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean; override;
++      function Draw: boolean; override;
+       procedure OnShow; override;
+       procedure SetInteraction(Num: integer); override;
+   end;
+@@ -83,6 +85,7 @@ implementation
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UScreenOptionsRecord,
+   UWebcam,
+@@ -281,14 +284,47 @@ function TScreenOptions.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Pre
+             FadeTo(@ScreenMain);
+           end;
+         end;
+-      SDLK_DOWN:    InteractNextRow;
+-      SDLK_UP:      InteractPrevRow;
++      SDLK_DOWN:
++        if LocalLookEnabled then
++        begin
++          if Interaction + 3 < Length(MapIIDtoDescID) then SetInteraction(Interaction + 3);
++        end else InteractNextRow;
++      SDLK_UP:
++        if LocalLookEnabled then
++        begin
++          if Interaction >= 3 then SetInteraction(Interaction - 3);
++        end else InteractPrevRow;
+       SDLK_RIGHT:   InteractNext;
+       SDLK_LEFT:    InteractPrev;
+     end;
+   end;
+ end;
+ 
++function TScreenOptions.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Hit: integer;
++begin
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  Hit := LocalOptionsAt(Length(MapIIDtoDescID), X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if Hit < 0 then Exit;
++  if Hit <> Interaction then SetInteraction(Hit);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
++end;
++
++function TScreenOptions.Draw: boolean;
++begin
++  if LocalLookEnabled then
++  begin
++    DrawLocalOptions(MapIIDtoDescID, Interaction);
++    Result := true;
++    Exit;
++  end;
++  Result := inherited Draw;
++end;
++
+ constructor TScreenOptions.Create;
+ 
+   // TODO: Generalize method and implement it into base code (to be used by every screen/menu)
+diff --git a/src/screens/UScreenStatDetail.pas b/src/screens/UScreenStatDetail.pas
+index 2bfdce7..9b5a50c 100644
+--- a/src/screens/UScreenStatDetail.pas
++++ b/src/screens/UScreenStatDetail.pas
+@@ -56,6 +56,8 @@   TScreenStatDetail = class(TMenu)
+ 
+       constructor Create; override;
+       function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
++      function ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean; override;
++      function Draw: boolean; override;
+       procedure OnShow; override;
+ 
+       procedure SetTitle;
+@@ -71,6 +73,7 @@ implementation
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UUnicodeUtils,
+   Math,
+@@ -150,6 +153,36 @@ function TScreenStatDetail.ParseInput(PressedKey: cardinal; CharCode: UCS4Char;
+   end;
+ end;
+ 
++function TScreenStatDetail.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Hit: integer;
++begin
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  Hit := LocalStatDetailAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if Hit < 0 then Exit;
++  if Hit <> Interaction then SetInteraction(Hit);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
++end;
++
++function TScreenStatDetail.Draw: boolean;
++var
++  Lines: array of UTF8String;
++  I: integer;
++begin
++  if LocalLookEnabled then
++  begin
++    SetLength(Lines, Count);
++    for I := 0 to Count - 1 do Lines[I] := Text[I].Text;
++    DrawLocalStatDetail(Ord(Typ), Reversed, Page, TotPages, Lines, Interaction);
++    Result := true;
++    Exit;
++  end;
++  Result := inherited Draw;
++end;
++
+ constructor TScreenStatDetail.Create;
+ var
+   I:    integer;
+diff --git a/src/screens/UScreenStatMain.pas b/src/screens/UScreenStatMain.pas
+index a7ea684..8a8213a 100644
+--- a/src/screens/UScreenStatMain.pas
++++ b/src/screens/UScreenStatMain.pas
+@@ -47,6 +47,8 @@   TScreenStatMain = class(TMenu)
+     private
+       //Some Stat Value that don't need to be calculated 2 times
+       SongsWithVid: cardinal;
++      StatSungSongs, StatPlayers, StatBestAvg, StatRecordScore: integer;
++      StatTopSong, StatTopArtist, StatBestSinger, StatRecordHolder: UTF8String;
+       function FormatOverviewIntro(FormatStr: UTF8String): UTF8String;
+       function FormatSongOverview(FormatStr: UTF8String): UTF8String;
+       function FormatPlayerOverview(FormatStr: UTF8String): UTF8String;
+@@ -54,6 +56,8 @@   TScreenStatMain = class(TMenu)
+       TextOverview:    integer;
+       constructor Create; override;
+       function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
++      function ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean; override;
++      function Draw: boolean; override;
+       procedure OnShow; override;
+ 
+       procedure SetOverview;
+@@ -70,6 +74,7 @@ implementation
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   USong,
+   USongs,
+@@ -138,6 +143,33 @@ function TScreenStatMain.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Pr
+   end;
+ end;
+ 
++function TScreenStatMain.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Hit: integer;
++begin
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  Hit := LocalStatMainAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if Hit < 0 then Exit;
++  if Hit <> Interaction then SetInteraction(Hit);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
++end;
++
++function TScreenStatMain.Draw: boolean;
++begin
++  if LocalLookEnabled then
++  begin
++    DrawLocalStatMain(Songs.SongList.Count, StatSungSongs, SongsWithVid, StatPlayers,
++      StatTopSong, StatTopArtist, StatBestSinger, StatBestAvg,
++      StatRecordHolder, StatRecordScore, Interaction);
++    Result := true;
++    Exit;
++  end;
++  Result := inherited Draw;
++end;
++
+ constructor TScreenStatMain.Create;
+ var
+   I:    integer;
+@@ -240,6 +272,9 @@ function TScreenStatMain.FormatSongOverview(FormatStr: UTF8String): UTF8String;
+     MostPopSongTitle := '-';
+   end;
+   Database.FreeStats(StatList);
++  StatSungSongs := CntSungSongs;
++  StatTopSong := MostPopSongTitle;
++  StatTopArtist := MostPopSongArtist;
+ 
+   Result := '';
+   
+@@ -298,6 +333,11 @@ function TScreenStatMain.FormatPlayerOverview(FormatStr: UTF8String): UTF8String
+     BestScore := 0;
+   end;
+   Database.FreeStats(ScoreStats);
++  StatPlayers := CntPlayers;
++  StatBestSinger := BestPlayer;
++  StatBestAvg := BestPlayerScore;
++  StatRecordHolder := BestScorePlayer;
++  StatRecordScore := BestScore;
+ 
+   Result := '';
+ 

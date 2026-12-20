@@ -165,7 +165,7 @@ index b0e9fb0..bc90824 100644
 +      StageLabel(X + W - 20, Y, 18, 19, '›', StageAccent, true);
 +  end;
 +  StageFill(530, StageMenuBottom - 29, 220, 1, StageBorder);
-+  StageLabel(530, StageMenuBottom - 24, 220, 15, 'Esc  Cerrar', StageMuted);
++  StageLabel(530, StageMenuBottom - 24, 220, 15, LocalText('Esc  Cerrar', 'Esc  Close'), StageMuted);
 +end;
 +
  function TScreenSongMenu.Draw: boolean;
