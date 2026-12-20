@@ -19,7 +19,7 @@ procedure StopLobbyMusic;
 implementation
 
 uses Classes, SysUtils, DateUtils, Math, fpjson, jsonparser, SDL2, UDisplay, UGraphic,
-  UMusic, UNote, UPath, URenderer, USong, USongs, UText, UUnicodeUtils;
+  ULocalLook, UMusic, UPath, URenderer, USong, USongs;
 
 type
   TScreenLocalLobby = class(TMenu)
@@ -36,7 +36,7 @@ type
   end;
 
   TLobbyRow = record
-    Title, Detail: UTF8String;
+    Title, Artist, Variant: UTF8String;
   end;
 
 const
@@ -110,7 +110,8 @@ begin
         if not (Row is TJSONObject) then Exit;
         Song := TJSONObject(Row);
         Rows[I].Title := Song.Get('title', '');
-        Rows[I].Detail := Song.Get('artist', '') + UTF8String(' · ') + Song.Get('variant', '');
+        Rows[I].Artist := Song.Get('artist', '');
+        Rows[I].Variant := Song.Get('variant', '');
       end;
       RowCount := List.Count;
       Countdown := Obj.Get('countdown', -1);
@@ -293,64 +294,74 @@ begin
   LoadedName := QrName;
 end;
 
-procedure LabelText(X, Y, Width, Size: single; const Value: UTF8String;
-                    R, G, B: single);
-var Line: UTF8String;
-begin
-  SetFontFamily(0);
-  SetFontStyle(0);
-  SetFontSize(Size);
-  SetFontItalic(false);
-  SetFontReflection(false, 0);
-  SetFontColor(R, G, B, 1);
-  Line := Value;
-  if TextWidth(Line) > Width then
-  begin
-    while (LengthUTF8(Line) > 0) and (TextWidth(Line + UTF8String('…')) > Width) do
-      Line := UTF8Copy(Line, 1, LengthUTF8(Line) - 1);
-    Line := Line + UTF8String('…');
-  end;
-  SetFontPos(X, Y);
-  PrintText(Line);
-end;
-
 function TScreenLocalLobby.Draw: boolean;
 var I, Y, QrSize, QrX, QrY, Seconds: integer;
+    Section, Detail: UTF8String;
+    Timed: boolean;
 begin
   Poll;
   UpdateLobbyMusic;
   SyncQr;
-  // This screen has no themed background to clear the previous screen's buffers.
-  Renderer.SetClearColor(0.055, 0.085, 0.12, 1);
-  Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
-  LabelText(44, 37, 690, 18, 'KARAFLOW  /  KARAOKE LOCAL', 0.49, 0.92, 0.76);
+  Timed := Online and (Countdown >= 0);
+  Seconds := EnsureRange(Countdown, 0, 10);
+  if not Online then Section := 'Servicio desconectado'
+  else if RowCount = 0 then Section := 'Cola vacía'
+  else Section := 'Peticiones en cola';
+  StageBackdrop(Section);
   if InviteOnly then
   begin
-    LabelText(44, 75, 710, 38, 'QR de invitación', 1, 1, 1);
-    QrSize := 330;
-    QrX := 235;
-    QrY := 133;
+    StageLabel(36, 105, 728, 43, 'Invita al karaoke', StageText, true);
+    QrSize := 286;
+    QrX := 257;
+    QrY := 175;
   end
   else
   begin
-    LabelText(44, 75, 422, 38, 'Sala de espera', 1, 1, 1);
-    LabelText(44, 139, 410, 23, 'Próximas canciones', 0.72, 0.82, 0.91);
-    if RowCount = 0 then
+    StageLabel(36, 105, 472, 48, 'Sala de espera', StageText, true);
+    if RowCount > 0 then
     begin
-      if Online then LabelText(44, 190, 385, 22, 'Todavía no hay peticiones.', 1, 1, 1)
-      else LabelText(44, 190, 385, 22, 'Servicio web desconectado.', 1, 1, 1);
-    end;
-    for I := 0 to RowCount - 1 do
+      StageCard(36, 179, 456, 134, StageSelected, StageBorder);
+      StageLabel(52, 190, 258, 16, 'SIGUIENTE TURNO', StageAccent, true);
+      StageLabel(52, 220, 310, 29, Rows[0].Title, StageText, true);
+      StageLabel(52, 257, 314, 18, Rows[0].Artist, StageMuted);
+      StageLabel(52, 278, 415, 14, Rows[0].Variant, StageMuted);
+      if Timed then
+      begin
+        StageLabel(377, 212, 104, 37, Format('%.2d s', [Seconds]), StageAccent, true);
+        StageRoundedFill(52, 297, 420, 4, 2, StageBorder);
+        if Seconds > 0 then StageRoundedFill(52, 297, 42 * Seconds, 4, 2, StageAccent);
+      end;
+      if RowCount > 1 then
+      begin
+        StageLabel(36, 330, 456, 16, 'DESPUÉS', StageMuted, true);
+        for I := 1 to RowCount - 1 do
+        begin
+          Y := 355 + (I - 1) * 44;
+          StageLabel(44, Y + 5, 28, 16, IntToStr(I + 1), StageMuted);
+          StageLabel(81, Y, 411, 19, Rows[I].Title, StageText, true);
+          Detail := Rows[I].Artist;
+          if Rows[I].Variant <> '' then Detail := Detail + UTF8String(' · ') + Rows[I].Variant;
+          StageLabel(81, Y + 20, 411, 15, Detail, StageMuted);
+          StageFill(36, Y + 37, 456, 1, StageBorder);
+        end;
+      end;
+    end
+    else
     begin
-      Y := 181 + I * 68;
-      Renderer.DrawQuad(44, Y - 3, 0, 412, 60, 0.095, 0.145, 0.19, 1);
-      LabelText(55, Y + 6, 43, 23, Format('%.2d', [I + 1]), 0.49, 0.92, 0.76);
-      LabelText(91, Y + 4, 351, 22, Rows[I].Title, 1, 1, 1);
-      LabelText(91, Y + 31, 351, 16, Rows[I].Detail, 0.72, 0.82, 0.91);
+      if Online then StageLabel(36, 174, 456, 20, 'Todavía no hay peticiones.', StageMuted)
+      else StageLabel(36, 174, 456, 20, 'Abre el servicio de Karaflow para recibir peticiones.', StageMuted);
+      if MusicPlaying then
+      begin
+        StageCard(36, 238, 456, 110, StageSelected, StageBorder);
+        StageLabel(52, 248, 420, 15, 'SONANDO EN LA SALA', StageAccent, true);
+        StageLabel(52, 276, 418, 29, MusicTitle, StageText, true);
+        StageLabel(52, 315, 418, 18, MusicArtist, StageMuted);
+      end;
     end;
-    QrSize := 264;
-    QrX := 491;
-    QrY := 168;
+    StageCard(516, 179, 248, 333, StageSurface, StageBorder);
+    QrSize := 216;
+    QrX := 532;
+    QrY := 196;
   end;
   if Assigned(QrTexture) and not QrTexture.IsEmpty then
   begin
@@ -360,39 +371,27 @@ begin
     QrTexture.H := QrSize;
     Renderer.DrawTexture(QrTexture);
     if InviteOnly then
-      LabelText(221, 484, 470, 21, 'Escanea para pedir una canción', 1, 1, 1)
+    begin
+      StageLabel(258, 471, 320, 21, 'Pide tu canción', StageText, true);
+      StageLabel(258, 500, 320, 16, 'Escanea con tu móvil en la misma Wi-Fi', StageMuted);
+    end
     else
-      LabelText(489, 454, 265, 17, 'Escanea para pedir una canción', 1, 1, 1);
+    begin
+      StageLabel(532, 425, 218, 23, 'Pide tu canción', StageText, true);
+      StageLabel(532, 461, 218, 16, 'Escanea con tu móvil', StageMuted);
+      StageLabel(532, 483, 218, 15, 'Usa la misma Wi-Fi', StageMuted);
+    end;
+  end
+  else StageLabel(QrX, QrY + 28, 216, 18, 'QR no disponible', StageMuted);
+  if InviteOnly then
+  begin
+    if Timed then
+      StageLabel(554, 111, 208, 26, Format('Siguiente en %d s', [Seconds]), StageAccent, true)
+    else if MusicPlaying then
+      StageLabel(36, 553, 726, 17, MusicTitle + UTF8String(' · ') + MusicArtist, StageAccent);
   end
   else
-    LabelText(QrX, QrY + 28, 265, 19, 'Invitación no disponible', 0.72, 0.82, 0.91);
-  if MusicPlaying then
-  begin
-    if InviteOnly then
-      LabelText(44, 516, 710, 19, MusicTitle + UTF8String(' · ') + MusicArtist, 0.49, 0.92, 0.76)
-    else
-    begin
-      Renderer.DrawQuad(44, 243, 0, 412, 100, 0.095, 0.20, 0.20, 1);
-      LabelText(60, 253, 380, 15, 'SONANDO EN LA SALA', 0.49, 0.92, 0.76);
-      LabelText(60, 277, 380, 25, MusicTitle, 1, 1, 1);
-      LabelText(60, 310, 380, 18, MusicArtist, 0.72, 0.82, 0.91);
-    end;
-  end;
-  if Online and (Countdown >= 0) then
-  begin
-    if InviteOnly then Y := 511 else Y := 74;
-    Seconds := Countdown;
-    if Seconds > 10 then Seconds := 10;
-    Renderer.DrawQuad(491, Y, 0, 264, 52, 0.095, 0.20, 0.20, 1);
-    if Seconds > 0 then
-    begin
-      LabelText(504, Y + 13, 144, 18, 'SIGUIENTE EN', 0.72, 0.82, 0.91);
-      LabelText(664, Y + 1, 78, 35, Format('%.2d s', [Seconds]), 0.49, 0.92, 0.76);
-      Renderer.DrawQuad(491, Y + 48, 0, 264 * Seconds / 10, 4, 0.49, 0.92, 0.76, 1);
-    end
-    else LabelText(504, Y + 12, 237, 22, 'Preparando siguiente…', 0.49, 0.92, 0.76);
-  end;
-  LabelText(44, 556, 708, 17, 'Esc  Volver al selector     I  Cambiar vista', 0.72, 0.82, 0.91);
+    StageLabel(36, 553, 726, 17, 'El anfitrión dirige la sesión desde su móvil.', StageMuted);
   Result := true;
 end;
 

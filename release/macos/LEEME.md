@@ -1,4 +1,4 @@
-# Karaflow 0.3.5-dev · Mac con Apple Silicon
+# Karaflow 0.3.17 · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
@@ -15,6 +15,14 @@ Durante una partida, **Saltar y continuar** abre la sala después de los marcado
 Con el avance automático activado, si la sala queda esperando peticiones, la primera canción nueva inicia la cuenta atrás de diez segundos. Al cancelar una partida, reanuda la cola desde el panel.
 
 Con la sala abierta y la cola vacía, USDX encadena fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo se detiene al recibir una petición.
+
+El menú principal, la configuración de jugadores y la sala de espera usan el diseño oscuro de Karaflow. En Jugadores, haz clic en un retrato lateral o usa las flechas en **Avatar** para elegirlo y pulsa **Intro** o haz clic en **Confirmar**. Consulta los [créditos de los retratos](AVATARES.md). En la sala, el próximo turno y el temporizador aparecen en una tarjeta destacada junto al QR. La música de fondo se identifica en esa misma zona cuando la cola está vacía.
+
+Al cantar en modo normal con uno o dos jugadores en una pantalla, la letra tiene su propio panel de alto contraste. Cada jugador tiene una pista de notas y su puntuación en directo. En los duetos, cada voz tiene su letra. El título, el artista y el tiempo comparten una cabecera compacta. Las pistas se dibujan directamente sobre el vídeo y las puntuaciones aparecen a la derecha. La letra aparece sobre una franja oscura y compacta pegada al borde inferior. En los duetos, la franja distingue las dos voces. El marcador final presenta una barra vertical por jugador. Sus tres segmentos corresponden a notas, frases y notas doradas, con el total y la valoración junto al desglose. Las barras tienen extremos redondeados y los segmentos de puntos comparten el contorno. Las tarjetas y los controles usan esquinas redondeadas en Karaflow.
+
+El tema Modern incluye iconos de mayor resolución para el selector, los atajos, el cursor y el reproductor. Las notas cantadas y las guías se distinguen por el relleno, y mantienen los colores de cada jugador.
+
+En el modo Cantar, el selector del tema Modern usa la misma paleta oscura que la sala. **Buscar**, **Menú** y **Listas** se pueden abrir con un clic o con las teclas **J**, **M** y **P**. El fondo se aplica a la ruleta, la cuadrícula y la vista de lista. Los paneles de **Menú** y **Listas** usan el mismo fondo oscuro y marcan la opción seleccionada en lima.
 
 En la vista de invitados, **¿No encuentras tu canción? Sugiérela** permite enviar un título y un artista para la biblioteca. En el panel del Mac, abre **Revisar sugerencias** para ver cuántas veces se pidió cada tema y marcarlo como pendiente, para incorporar o descartado. Pulsa **Actualizar** si el panel ya estaba abierto. El registro sigue disponible al reiniciar y se guarda en `~/Library/Application Support/Karaflow/suggestions.sqlite3`. La clasificación sirve para planificar incorporaciones a la biblioteca.
 

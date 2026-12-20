@@ -1,12 +1,14 @@
 # Karaflow · Web local
 
-## Servidor de desarrollo en Rust con Axum
+## Servidor en Rust con Axum
 
 El empaquetado compila `karaflow-web` con el `Cargo.lock` de `rust/` y lo incluye en el ZIP. `Karaflow.command` arranca USDX en el perfil aislado y supervisa el servidor. El servidor usa el mismo protocolo de socket local que la v0.2.1 y conserva el esquema SQLite de sugerencias. El panel del anfitrión escucha en loopback y el acceso de invitados usa la dirección privada de la Wi‑Fi.
 
 En el móvil, la vista de invitados tiene dos pestañas para alternar entre el catálogo y la cola. Mantiene el buscador a la vista, filtros plegables y cinco filas por página. En pantallas anchas se muestran ambas secciones.
 
 Desde la `0.3.5-dev`, **Abrir mando privado del anfitrión** en el panel del Mac muestra un QR y enlace privados de la sesión. En el móvil, el mando permite preparar y confirmar la configuración de dos jugadores de Sing, abrir la sala de espera y autorizar el inicio de la primera petición. El mando usa un puerto LAN y una credencial efímera independientes de los invitados. El acceso es por HTTP en la Wi‑Fi de confianza. El lanzador habilita el mando al anunciar invitados en la LAN. Para lanzarlo manualmente con Axum, añade `--remote-host` a `--guest-address`.
+
+Desde la `0.3.6-dev`, la copia aislada de USDX usa un fondo oscuro y acentos lima en el menú y la sala. El mando sigue abriendo la sala desde el móvil. El menú admite clics sobre las tarjetas, y el QR público sigue separado del acceso del anfitrión.
 
 Durante una partida, el panel del anfitrión permite **Saltar y continuar** o **Cancelar**. El salto programa un único avance para la primera petición vigente, incluso si el anfitrión tiene desactivado el avance automático general. Los diez segundos empiezan cuando USDX ya está en la sala. Allí se muestran el número de segundos y la barra de progreso. Cancelar desde el panel o pulsar Escape en USDX cierra el turno y deja la cola en espera. La preferencia general de avance se conserva.
 

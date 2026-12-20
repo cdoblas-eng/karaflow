@@ -1,0 +1,196 @@
+diff --git a/src/screens/UScreenSong.pas b/src/screens/UScreenSong.pas
+index d3fdaf1..649655a 100644
+--- a/src/screens/UScreenSong.pas
++++ b/src/screens/UScreenSong.pas
+@@ -1653,13 +1653,7 @@ end;
+ function TScreenSong.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
+ var Shortcut: cardinal;
+ begin
+-
+-  // transfer mousecords to the 800x600 raster we use to draw
+-  X := Round((X / (ScreenW / Screens)) * RenderW);
+-  if (X > RenderW) then
+-    X := X - RenderW;
+-  Y := Round((Y / ScreenH) * RenderH);
+-
++  // The popup menus translate screen coordinates in TMenu.ParseMouse.
+   if (ScreenSongMenu.Visible) then
+   begin
+     Result := ScreenSongMenu.ParseMouse(MouseButton, BtnDown, X, Y);
+@@ -1672,6 +1666,10 @@ begin
+   end
+   else // no extension visible
+   begin
++    X := Round((X / (ScreenW / Screens)) * RenderW);
++    if X > RenderW then X := X - RenderW;
++    Y := Round((Y / ScreenH) * RenderH);
++
+     if LocalSelectorLook and FreeListMode and (Songs.SongList.Count > 0) and
+        BtnDown and (MouseButton = SDL_BUTTON_LEFT) then
+     begin
+diff --git a/src/screens/UScreenSongMenu.pas b/src/screens/UScreenSongMenu.pas
+index b0e9fb0..bc90824 100644
+--- a/src/screens/UScreenSongMenu.pas
++++ b/src/screens/UScreenSongMenu.pas
+@@ -50,6 +50,11 @@ type
+     private
+       CurMenu: byte; // num of the cur. shown menu
+       ID:       String; //for help-system
++      OriginalButtonY: array of single;
++      OriginalSelectY: array of single;
++      StageMenuBottom: single;
++      procedure LayoutStageMenu;
++      procedure DrawStageMenu;
+     public
+       Visible: boolean; // whether the menu should be drawn
+
+@@ -102,6 +107,7 @@ uses
+   UHelp,
+   ULanguage,
+   ULocalLobby,
++  ULocalLook,
+   ULog,
+   UMain,
+   UNote,
+@@ -258,6 +264,7 @@ begin
+ end;
+
+ constructor TScreenSongMenu.Create;
++var I: integer;
+ begin
+   inherited Create;
+
+@@ -299,13 +306,124 @@ begin
+   if (Length(Button[4].Text) = 0) then
+     AddButtonText(14, 20, 'Button 5');
+
++  SetLength(OriginalButtonY, Length(Button));
++  for I := 0 to High(Button) do OriginalButtonY[I] := Button[I].Y;
++  SetLength(OriginalSelectY, Length(SelectsS));
++  for I := 0 to High(SelectsS) do OriginalSelectY[I] := SelectsS[I].Y;
+   Interaction := 0;
+ end;
+
++procedure TScreenSongMenu.LayoutStageMenu;
++var I: integer;
++    Y: single;
++begin
++  if not LocalSelectorLook then
++  begin
++    for I := 0 to High(Button) do Button[I].Y := OriginalButtonY[I];
++    for I := 0 to High(SelectsS) do SelectsS[I].Y := OriginalSelectY[I];
++    Exit;
++  end;
++
++  // The inherited hit test checks select-slider bounds even while the slider is hidden.
++  for I := 0 to High(SelectsS) do
++    if not SelectsS[I].Visible then SelectsS[I].Y := -100;
++  if (Interaction >= 0) and not IsSelectable(Interaction) then InteractNext;
++
++  Y := 171;
++  for I := 0 to High(Button) do
++  begin
++    if (I <= High(SelectsS)) and SelectsS[I].Visible then
++    begin
++      SelectsS[I].Y := Y;
++      Y := Y + 32;
++    end;
++    if Button[I].Visible then
++    begin
++      Button[I].Y := Y;
++      Y := Y + 32;
++    end;
++  end;
++  StageMenuBottom := Y + 28;
++end;
++
++procedure TScreenSongMenu.DrawStageMenu;
++var I, OptionIndex: integer;
++    X, Y, W, H: single;
++    Caption: UTF8String;
++    Informational, Focused: boolean;
++
++  procedure DrawRow(Left, Top, Width, Height: single; Focused: boolean);
++  begin
++    if Focused then
++    begin
++      StageCard(Left, Top, Width, Height, StageSelected, StageAccent);
++      StageRoundedFill(Left + 4, Top + 5, 3, Height - 10, 1.5, StageAccent);
++    end
++    else StageCard(Left, Top, Width, Height, StageSurface, StageBorder);
++  end;
++
++begin
++  StageCard(510, 110, 260, StageMenuBottom - 110, StageHeader, StageBorder);
++  StageRoundedFill(524, 113, 232, 3, 1.5, StageAccent);
++  StageLabel(530, 124, 220, 25, Text[0].Text, StageText, true);
++
++  for I := 0 to High(Button) do
++  begin
++    if not Button[I].Visible then Continue;
++    X := Button[I].X;
++    Y := Button[I].Y;
++    W := Button[I].W;
++    H := Button[I].H;
++    Caption := Button[I].Text[0].Text;
++    Informational := (I = 2) and (CurMenu in [SM_Playlist_Add, SM_Playlist_Load]);
++    if Informational then
++      StageLabel(X + 9, Y + 2, W - 20, 17, Caption, StageMuted)
++    else
++    begin
++      Focused := (Interaction >= 0) and (Interactions[Interaction].Typ = iButton) and
++        (Interactions[Interaction].Num = I);
++      DrawRow(X, Y, W, H, Focused);
++      if (CurMenu = SM_Playlist_New) and (I = 1) and Focused then
++        Caption := Caption + '|';
++      StageLabel(X + 10, Y + 1, W - 20, 18, Caption, StageText, Focused);
++    end;
++  end;
++
++  for I := 0 to High(SelectsS) do
++  begin
++    if not SelectsS[I].Visible then Continue;
++    X := SelectsS[I].TextureSBG.X;
++    Y := SelectsS[I].TextureSBG.Y;
++    W := SelectsS[I].TextureSBG.W;
++    H := SelectsS[I].TextureSBG.H;
++    Focused := (Interaction >= 0) and (Interactions[Interaction].Typ = iSelectS) and
++      (Interactions[Interaction].Num = I);
++    DrawRow(X, Y, W, H, Focused);
++    OptionIndex := SelectsS[I].SelectedOption;
++    if (OptionIndex >= 0) and (OptionIndex <= High(SelectsS[I].TextOptT)) then
++      StageLabel(X + 26, Y + 2, W - 52, 17, SelectsS[I].TextOptT[OptionIndex], StageText);
++    if OptionIndex > 0 then StageLabel(X + 8, Y, 18, 19, '‹', StageAccent, true);
++    if OptionIndex < High(SelectsS[I].TextOptT) then
++      StageLabel(X + W - 20, Y, 18, 19, '›', StageAccent, true);
++  end;
++  StageFill(530, StageMenuBottom - 29, 220, 1, StageBorder);
++  StageLabel(530, StageMenuBottom - 24, 220, 15, 'Esc  Cerrar', StageMuted);
++end;
++
+ function TScreenSongMenu.Draw: boolean;
++var SavedDepth: boolean;
+ begin
+   Renderer.ClearFrameBuffer(CLEAR_DEPTH);
+-  Result := inherited Draw;
++  if not LocalSelectorLook then Exit(inherited Draw);
++  DrawBG;
++  SavedDepth := Renderer.DepthTest;
++  Renderer.DepthTest := false;
++  try
++    DrawStageMenu;
++  finally
++    Renderer.DepthTest := SavedDepth;
++  end;
++  Result := true;
+ end;
+
+ procedure TScreenSongMenu.OnShow;
+@@ -775,6 +893,7 @@ begin
+
+       end;
+   end;
++  LayoutStageMenu;
+   if not Help.SetHelpID(ID) then
+     Log.LogWarn('No Entry for Help-ID ' + ID, 'ScreenSongMenu');
+ end;

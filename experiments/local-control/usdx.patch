@@ -149,3 +149,54 @@ index fdaa77d..5db6c6c 100644
  procedure TScreenName.OnShow;
  var
    I: integer;
+--- a/src/screens/UScreenMain.pas
++++ b/src/screens/UScreenMain.pas
+@@ -78,2 +78,3 @@
+   ULog,
++  ULocalLook,
+   UNote,
+@@ -154,4 +155,18 @@
+     end;
++
++    if LocalLookEnabled then
++      case PressedKey of
++        SDLK_DOWN, SDLK_RIGHT:
++          begin
++            SetInteraction((Interaction + 1) mod 8);
++            Exit;
++          end;
++        SDLK_UP, SDLK_LEFT:
++          begin
++            SetInteraction((Interaction + 7) mod 8);
++            Exit;
++          end;
++      end;
+
+     // check special keys
+     case PressedKey of
+@@ -274,4 +289,11 @@
+ begin
+-  // default mouse behaviour
+-  Result := inherited ParseMouse(MouseButton, BtnDown, X, Y);
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  X := LocalHomeAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if X < 0 then Exit;
++  if X <> Interaction then SetInteraction(X);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
+ end;
+@@ -327,5 +349,10 @@
+ function TScreenMain.Draw: boolean;
+ begin
+-  Result := inherited Draw;
++  if LocalLookEnabled then
++  begin
++    DrawLocalHome(Interaction);
++    Result := true;
++  end
++  else Result := inherited Draw;
+
+   if not ScreenPopupError.Visible then

@@ -1,6 +1,6 @@
 [package]
 name = "karaflow-web"
-version = "0.3.5-dev"
+version = "0.3.17"
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 

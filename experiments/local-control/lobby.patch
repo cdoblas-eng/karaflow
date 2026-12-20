@@ -68,11 +68,12 @@
        end;
 --- a/src/ultrastardx.dpr
 +++ b/src/ultrastardx.dpr
-@@ -183,6 +183,7 @@
+@@ -183,6 +183,8 @@
    ULanguage         in 'base\ULanguage.pas',
    ULocalWire        in 'base\ULocalWire.pas',
    ULocalControl     in 'base\ULocalControl.pas',
 +  ULocalLobby       in 'base\ULocalLobby.pas',
++  ULocalLook        in 'base\ULocalLook.pas',
    UMain             in 'base\UMain.pas',
    UDraw             in 'base\UDraw.pas',
    URecord           in 'base\URecord.pas',

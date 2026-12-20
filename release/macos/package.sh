@@ -28,6 +28,13 @@ fi
 test -x "$app/Contents/MacOS/ultrastardx"
 codesign --verify --deep --strict "$app"
 test "$(lipo -archs "$app/Contents/MacOS/ultrastardx")" = arm64
+for texture in "$root"/experiments/local-control/art/Modern/*.png; do
+  cmp "$texture" "$app/Contents/themes/Modern/${texture##*/}"
+done
+
+for avatar in "$root"/experiments/local-control/art/avatars/*.png; do
+  cmp "$avatar" "$app/Contents/avatars/karaflow/${avatar##*/}"
+done
 
 stage=$(mktemp -d "$out/.karaflow-package.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
@@ -40,6 +47,7 @@ test "$(lipo -archs "$destination/lib/karaflow-web")" = arm64
 ditto "$app" "$destination/KaraFlow.app"
 cp "$here/Karaflow.command" "$here/karaflow.py" "$here/LEEME.md" "$here/VERSION" "$destination/"
 cp "$root/LICENCIAS.md" "$destination/"
+cp "$root/experiments/local-control/art/avatars/README.md" "$destination/AVATARES.md"
 cp -R "$root/licenses" "$destination/"
 cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
 git -C "$upstream" show "$revision:LICENSE" > "$destination/LICENSE-USDX.txt"
@@ -54,7 +62,14 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
   export GIT_CEILING_DIRECTORIES
   git apply "$root/experiments/local-control/usdx.patch"
   git apply "$root/experiments/local-control/lobby.patch"
+  git apply "$root/experiments/local-control/stage.patch"
+  git apply "$root/experiments/local-control/selector.patch"
+  git apply "$root/experiments/local-control/selector-menu.patch"
+  git apply "$root/experiments/local-control/players.patch"
   cp "$root"/experiments/local-control/ULocal*.pas src/base/
+  mkdir -p game/avatars/karaflow
+  cp "$root"/experiments/local-control/art/avatars/*.png game/avatars/karaflow/
+  cp "$root"/experiments/local-control/art/Modern/*.png game/themes/Modern/
 )
 cp -R "$root/experiments/local-control" "$stage/fuentes/Karaflow/experiments/"
 web_source="$stage/fuentes/Karaflow/experiments/local-web"

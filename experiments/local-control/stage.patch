@@ -1,0 +1,365 @@
+diff --git a/src/base/UDraw.pas b/src/base/UDraw.pas
+index 822cc82..51c9b26 100644
+--- a/src/base/UDraw.pas
++++ b/src/base/UDraw.pas
+@@ -98,6 +98,7 @@ uses
+   Math,
+   UText,
+   UGraphic,
++  ULocalLook,
+   ULog,
+   ULyrics,
+   UNote,
+@@ -995,8 +996,11 @@ begin
+   else
+     LyricEngine := ScreenSing.Lyrics;
+
+-  LyricEngine.FontFamily := Ini.LyricsFont;
+-  LyricEngine.FontStyle  := Ini.LyricsStyle;
++  if not LocalPerformanceLook then
++  begin
++    LyricEngine.FontFamily := Ini.LyricsFont;
++    LyricEngine.FontStyle  := Ini.LyricsStyle;
++  end;
+
+   // do not draw the lyrics helper if the current line does not contain any note
+   if (Length(CurLine.Notes) > 0) then
+@@ -1045,6 +1049,12 @@ begin
+       // determine lyric help bar position and size
+       Bounds.Left := MoveStartX + BarProgress * MoveDist;
+       Bounds.Right := Bounds.Left + BarWidth;
++      if LocalPerformanceLook then
++      begin
++        Bounds.Top := LyricEngine.UpperLineY + LyricEngine.UpperLineH - 1;
++        StageRoundedFill(Bounds.Left, Bounds.Top, BarWidth, 3, 1.5, StageAccent, BarAlpha);
++        Exit;
++      end;
+       if (CurrentSong.isDuet) and (PlayersPlay <> 1) then
+       begin
+         if (CP = 0) then
+@@ -1211,7 +1221,9 @@ var
+   LyricEngineDuetP1: TLyricEngine;
+   LyricEngineDuetP2: TLyricEngine;
+   I: integer;
+-  Difficulty: integer;
++  Difficulty, LaneTop, ChartBottom: integer;
++  Modern, Duet, ShowScore: boolean;
++  ScopePosition: TThemePosition;
+ const
+   LineSpacingOneRow = 15;
+   LineSpacingTwoRows = 15;
+@@ -1232,6 +1244,8 @@ const
+   LinesTopThreeRows2 = 245;
+   LinesTopThreeRows3 = 370;
+ begin
++  Modern := LocalPerformanceLook;
++  Duet := CurrentSong.isDuet and (PlayersPlay <> 1);
+   // positions
+   NR.Left := 20;
+   NR.Right := 780;
+@@ -1251,7 +1265,8 @@ begin
+   // draw lyrics
+   if (ScreenSing.Settings.LyricsVisible) then
+   begin
+-    if (CurrentSong.isDuet) and (PlayersPlay <> 1) then
++    if Modern then DrawLocalLyricsArea(Duet);
++    if Duet then
+     begin
+       LyricEngineDuetP1.Draw(LyricsState.MidBeat);
+       SingDrawLyricHelper(0, NR.Left, NR.WMid);
+@@ -1267,7 +1282,7 @@ begin
+   end;
+
+   // oscilloscope
+-  if (ScreenSing.Settings.OscilloscopeVisible) then
++  if (ScreenSing.Settings.OscilloscopeVisible) and not Modern then
+   begin
+     SingDrawOscilloscopes;
+   end;
+@@ -1321,6 +1336,42 @@ begin
+
+   end;
+
++  if Modern then
++  begin
++    ShowScore := ScreenSing.Settings.ScoresVisible and (Ini.SingScores = 1);
++    for I := 0 to PlayersPlay - 1 do
++    begin
++      LaneTop := StageLaneY(I);
++      ChartBottom := LaneTop + 120;
++      DrawLocalPlayerBadges(I, Player[I].Name, Player[I].ScoreTotalInt, ShowScore);
++      // Keep input traces at extreme pitches inside this player's lane.
++      Renderer.SetScissorRect(
++        Round((StageChartLeft - 8) * ScreenW / RenderW),
++        Round((RenderH - LaneTop - StageLaneHeight + 1) * ScreenH / RenderH),
++        Round((StageChartRight - StageChartLeft + 16) * ScreenW / RenderW),
++        Round((StageLaneHeight - 2) * ScreenH / RenderH));
++      Renderer.ScissorTest := true;
++      try
++        if ScreenSing.Settings.InputVisible and (Ini.NoteLines = 1) and ScreenSing.Settings.NotesVisible[I] then
++          DrawLocalChartGuides(ChartBottom - 90);
++        SingDrawPlayerBGLine(StageChartLeft, ChartBottom, StageChartRight, I, StageChartSpacing);
++        SingDrawLine(StageChartLeft, ChartBottom, StageChartRight, I, StageChartSpacing);
++        SingDrawPlayerLine(StageChartLeft, ChartBottom, StageChartRight - StageChartLeft, I, StageChartSpacing);
++      finally
++        Renderer.ScissorTest := false;
++      end;
++      if ScreenSing.Settings.OscilloscopeVisible then
++      begin
++        ScopePosition.X := StageChartLeft;
++        ScopePosition.Y := LaneTop + 28;
++        ScopePosition.W := StageChartRight - StageChartLeft;
++        ScopePosition.H := 15;
++        SingDrawOscilloscope(ScopePosition, I);
++      end;
++    end;
++    Exit;
++  end;
++
+   // Draw the Notes
+   if (PlayersPlay = 1) then
+   begin
+diff --git a/src/screens/UScreenScore.pas b/src/screens/UScreenScore.pas
+index 4f3e63c..4779429 100644
+--- a/src/screens/UScreenScore.pas
++++ b/src/screens/UScreenScore.pas
+@@ -222,6 +222,7 @@ uses
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UMenuStatic,
+   UNote,
+@@ -1365,6 +1366,14 @@ begin
+     PreviewEnd := 0;
+   end;
+
++  if LocalPerformanceLook and not (ScreenSing.SungToEnd and (Length(DllMan.Websites) > 0)) then
++  begin
++    DrawLocalResults(CurrentSong.Title, CurrentSong.Artist,
++      Min(1.0, (SDL_GetTicks() - BarTime) / 650));
++    FinishScreenDraw := ShowFinish;
++    Exit(true);
++  end;
++
+ {
+   player[0].ScoreInt       := 7000;
+   player[0].ScoreLineInt   := 2000;
+@@ -1486,50 +1495,8 @@ begin
+   ThemeIndex := PlayerPositionMap[PlayerNumber-1].Position;
+   if (ThemeIndex > 0) and ((ScreenAct = PlayerPositionMap[PlayerNumber-1].Screen) or (PlayerPositionMap[PlayerNumber-1].BothScreens)) then
+   begin
+-    case (Player[PlayerNumber-1].ScoreTotalInt) of
+-     0..2009:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_TONE_DEAF');
+-         Rating := 0;
+-       end;
+-     2010..4009:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_AMATEUR');
+-         Rating := 1;
+-       end;
+-     4010..5009:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_WANNABE');
+-         Rating := 2;
+-       end;
+-     5010..6009:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_HOPEFUL');
+-         Rating := 3;
+-       end;
+-     6010..7509:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_RISING_STAR');
+-         Rating := 4;
+-       end;
+-     7510..8509:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_LEAD_SINGER');
+-         Rating := 5;
+-       end;
+-     8510..9009:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_SUPERSTAR');
+-         Rating := 6;
+-       end;
+-     9010..10000:
+-       begin
+-         Text[TextScore[ThemeIndex]].Text := Language.Translate('SING_SCORE_ULTRASTAR');
+-         Rating := 7;
+-       end;
+-    else
+-      Rating := 0; // Cheata :P
+-    end;
++    Rating := ScoreRatingIndex(Player[PlayerNumber-1].ScoreTotalInt);
++    Text[TextScore[ThemeIndex]].Text := ScoreRatingText(Rating);
+
+     //todo: this could break if the width is not given, for instance when there's a skin with no picture for ratings
+     if ( Theme.Score.StaticRatings[ThemeIndex].W > 0 ) and  ( aPlayerScoreScreenRatings[PlayerNumber].RateEaseValue > 0 ) then
+diff --git a/src/screens/controllers/UScreenSingController.pas b/src/screens/controllers/UScreenSingController.pas
+index 039e524..f4c6816 100644
+--- a/src/screens/controllers/UScreenSingController.pas
++++ b/src/screens/controllers/UScreenSingController.pas
+@@ -1280,7 +1280,8 @@ begin
+   // prepare and start voice-capture
+   AudioInput.CaptureStart;
+
+-  // main text
++  // Select lyric geometry before filling the queue and measuring its words.
++  screenSingViewRef.SetupStageLyrics;
+   ClearLyricEngines;
+
+   if (CurrentSong.isDuet) and (PlayersPlay <> 1) then
+diff --git a/src/screens/views/UScreenSingView.pas b/src/screens/views/UScreenSingView.pas
+index 70f09d8..f92b620 100644
+--- a/src/screens/views/UScreenSingView.pas
++++ b/src/screens/views/UScreenSingView.pas
+@@ -208,6 +208,7 @@ type
+
+     function GetLyricColor(Color: integer): TRGB;
+
++    procedure SetupStageLyrics;
+     procedure DrawInfoLyricBar();
+   end;
+ var
+@@ -224,6 +225,7 @@ uses
+   UDraw,
+   UGraphic,
+   ULanguage,
++  ULocalLook,
+   UNote,
+   URecord,
+   USong,
+@@ -676,6 +678,60 @@ begin
+   inherited;
+ end;
+
++procedure TScreenSingView.SetupStageLyrics;
++
++  procedure SetLayout(Engine: TLyricEngine; const Original: TThemeLyricBar;
++    X, Width, UpperY, LowerY, Height: integer; const Accent: TStageColor);
++  begin
++    if LocalPerformanceLook then
++    begin
++      Engine.UpperLineX := X;
++      Engine.UpperLineW := Width;
++      Engine.UpperLineY := UpperY;
++      Engine.UpperLineH := Height;
++      Engine.LowerLineX := X;
++      Engine.LowerLineW := Width;
++      Engine.LowerLineY := LowerY;
++      Engine.LowerLineH := Height;
++      Engine.FontFamily := 0;
++      Engine.FontStyle := ftBold;
++      Engine.LineColor_en.R := StageText.R;
++      Engine.LineColor_en.G := StageText.G;
++      Engine.LineColor_en.B := StageText.B;
++      Engine.LineColor_dis.R := StageMuted.R;
++      Engine.LineColor_dis.G := StageMuted.G;
++      Engine.LineColor_dis.B := StageMuted.B;
++      Engine.LineColor_act.R := Accent.R;
++      Engine.LineColor_act.G := Accent.G;
++      Engine.LineColor_act.B := Accent.B;
++    end
++    else
++    begin
++      Engine.UpperLineX := Original.UpperX;
++      Engine.UpperLineW := Original.UpperW;
++      Engine.UpperLineY := Original.UpperY;
++      Engine.UpperLineH := Original.UpperH;
++      Engine.LowerLineX := Original.LowerX;
++      Engine.LowerLineW := Original.LowerW;
++      Engine.LowerLineY := Original.LowerY;
++      Engine.LowerLineH := Original.LowerH;
++    end;
++  end;
++
++begin
++  if CurrentSong.isDuet and (PlayersPlay <> 1) then
++  begin
++    SetLayout(ScreenSing.LyricsDuetP1, Theme.LyricBarDuetP1, 85, 630,
++      StageDuetLyricsY + 2, StageDuetLyricsY + 32, 30, StagePlayerAccent(0));
++    SetLayout(ScreenSing.LyricsDuetP2, Theme.LyricBarDuetP2, 85, 630,
++      StageDuetLyricsY + StageDuetHeight + 2,
++      StageDuetLyricsY + StageDuetHeight + 32, 30, StagePlayerAccent(1));
++  end
++  else
++    SetLayout(ScreenSing.Lyrics, Theme.LyricBar, StageLyricX, StageLyricWidth,
++      StageLyricsY + 3, StageLyricsY + 47, 43, StageAccent);
++end;
++
+ function TScreenSingView.Draw: boolean;
+ var
+   DisplayTime:            real;
+@@ -687,8 +743,17 @@ var
+   VideoFrameTime:         Extended;
+   medley_end:             boolean;
+   medley_start_applause:  boolean;
++  Modern: boolean;
++  Progress: real;
++  Clock: UTF8String;
+ begin
+-  ScreenSing.Background.Draw;
++  Modern := LocalPerformanceLook;
++  if Modern then
++  begin
++    Renderer.SetClearColor(StageBase.R, StageBase.G, StageBase.B, 1);
++    Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
++  end
++  else ScreenSing.Background.Draw;
+
+   // sound enabled/disabled (Party plugins)
+   if not(ScreenSing.Settings.SoundEnabled) and not(lastVolume=0) then
+@@ -887,14 +952,24 @@ begin
+     ScreenSing.fCurrentVideo.Draw;
+   end;
+
+-  // draw static menu (FG)
+-  ScreenSing.DrawFG;
++  // draw the header after any music video
++  if Modern then
++  begin
++    Clock := '';
++    Progress := 0;
++    if ScreenSing.Settings.TimeBarVisible then
++    begin
++      Clock := ScreenSing.Text[TextTimeText].Text;
++      if TotalTime > 0 then Progress := Max(0, CurLyricsTime) / TotalTime;
++    end;
++    DrawLocalPerformanceBar(CurrentSong.Title, CurrentSong.Artist, Clock, Progress);
++  end
++  else ScreenSing.DrawFG;
+
+   //Medley Countdown
+   if ScreenSong.Mode = smMedley then
+     DrawMedleyCountdown;
+-  if ScreenSing.CountIn then
+-    DrawCountIn;
++  if ScreenSing.CountIn and not Modern then DrawCountIn;
+
+   // check for music finish
+   //Log.LogError('Check for music finish: ' + BoolToStr(Music.Finished) + ' ' + FloatToStr(LyricsState.CurrentTime*1000) + ' ' + IntToStr(CurrentSong.Finish));
+@@ -929,7 +1004,7 @@ begin
+   end;
+
+   // draw info lyric bar if not medley
+-  if (ScreenSing.Settings.TimeBarVisible) then
++  if ScreenSing.Settings.TimeBarVisible and not Modern then
+     DrawInfoLyricBar;
+
+   // always draw custom items
+@@ -942,9 +1017,10 @@ begin
+   GoldenRec.SpawnRec;
+
+   // draw scores
+-  if (ScreenSing.Settings.ScoresVisible) and ((Ini.SingScores = 1) or (Party.bPartyGame)) then
++  if (ScreenSing.Settings.ScoresVisible) and ((Ini.SingScores = 1) or (Party.bPartyGame)) and not Modern then
+     ScreenSing.Scores.Draw;
+
++  if ScreenSing.CountIn and Modern then DrawCountIn;
+   FadeMessage();
+
+   // draw pausepopup

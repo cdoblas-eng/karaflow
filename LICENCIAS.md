@@ -6,6 +6,10 @@ El código original de la [web](experiments/local-web/), los programas y scripts
 
 El código cubierto puede usarse, modificarse y redistribuirse en los términos de esa licencia, con los permisos comerciales que el titular pueda conceder por separado. La licencia se aplica a estos programas como componentes independientes. El servidor y sus herramientas se comunican con el ejecutable de USDX por sockets locales, archivos y argumentos de línea de comandos.
 
+Los [recursos gráficos originales de Karaflow](experiments/local-control/art/) y su generador se ofrecen como componentes independientes en los términos de la misma licencia.
+
+Los [retratos de la galería de avatares](experiments/local-control/art/avatars/README.md) proceden de fuentes de dominio público y se acompañan de sus créditos.
+
 ## UltraStar Deluxe
 
 Los [parches del motor y los módulos Pascal `ULocal*.pas`](experiments/local-control/) que se integran en UltraStar Deluxe se distribuyen bajo la GNU General Public License, versión 2 o posterior, conforme a los avisos de los archivos afectados. Se incluyen el [texto de la GPL v2](licenses/USDX-GPL-2.0.txt) y los [créditos de USDX](licenses/USDX-COPYRIGHT.txt).

@@ -1,0 +1,471 @@
+diff --git a/src/base/UAvatars.pas b/src/base/UAvatars.pas
+index e2fee1f..eff7368 100644
+--- a/src/base/UAvatars.pas
++++ b/src/base/UAvatars.pas
+@@ -53,6 +53,8 @@ type
+       function AddAvatar(const Filename: IPath): TAvatar;
+   end;
+ 
++function LoadRoundAvatarTexture(const Filename: IPath): TTexture;
++
+ var
+   Avatars: TAvatarManager;
+   AvatarsList: array of IPath;
+@@ -63,8 +65,11 @@ var
+ implementation
+ 
+ uses
++  Math,
+   md5,
+-  sysutils,
++  SDL2,
++  SysUtils,
++  UImage,
+   UFilesystem,
+   UPathUtils;
+ 
+@@ -93,31 +98,82 @@ begin
+   Result := Renderer.LoadTexture(Filename);
+ end;
+ 
++function LoadRoundAvatarTexture(const Filename: IPath): TTexture;
++const
++  Size = 160;
++  Radius = Size / 2;
++var
++  Source, Canvas: PSDL_Surface;
++  Crop: TSDL_Rect;
++  Pixel: PByte;
++  X, Y: integer;
++  Coverage: single;
++begin
++  Result := nil;
++  if (Filename = nil) or Filename.IsUnset then
++    Exit(Renderer.CreateEmptyTexture(Filename));
++  Source := LoadImage(Filename);
++  if Source = nil then
++    Exit(Renderer.CreateEmptyTexture(Filename));
++  try
++    Canvas := SDL_CreateRGBSurfaceWithFormat(0, Size, Size, 32, SDL_PIXELFORMAT_RGBA32);
++    if Canvas = nil then
++      Exit(Renderer.CreateEmptyTexture(Filename));
++    try
++      Crop.w := Min(Source^.w, Source^.h);
++      Crop.h := Crop.w;
++      Crop.x := (Source^.w - Crop.w) div 2;
++      Crop.y := (Source^.h - Crop.h) div 2;
++      SDL_SetSurfaceBlendMode(Source, SDL_BLENDMODE_NONE);
++      if SDL_UpperBlitScaled(Source, @Crop, Canvas, nil) <> 0 then
++        Exit(Renderer.CreateEmptyTexture(Filename));
++      if SDL_LockSurface(Canvas) <> 0 then
++        Exit(Renderer.CreateEmptyTexture(Filename));
++      try
++        for Y := 0 to Size - 1 do
++          for X := 0 to Size - 1 do
++          begin
++            Coverage := EnsureRange(Radius - Sqrt(Sqr(X + 0.5 - Radius) +
++              Sqr(Y + 0.5 - Radius)), 0.0, 1.0);
++            Pixel := PByte(Canvas^.pixels) + Y * Canvas^.pitch + X * 4 + 3;
++            Pixel^ := Round(Pixel^ * Coverage);
++          end;
++        Result := Renderer.CreateTexture(PChar(Canvas^.pixels), Filename, Size, Size,
++          TEXTURE_TYPE_TRANSPARENT, true);
++      finally
++        SDL_UnlockSurface(Canvas);
++      end;
++    finally
++      SDL_FreeSurface(Canvas);
++    end;
++  finally
++    SDL_FreeSurface(Source);
++  end;
++end;
++
+ constructor TAvatarManager.Create();
+ const
+   Extensions: array[0..3] of string = ('.jpg', '.jpeg', '.png', '.webp');
+ var
+-  I, J, Len: Integer;
+-  Iter: IFileIterator;
+-  FileInfo: TFileInfo;
+-  AvatarPath: IPath;
+-  Hash: string;
+-begin
+-  // first position for no-avatar
+-  SetLength(AvatarsList, 1);
++  I: integer;
+ 
+-  // Find avatars
+-  for I := 0 to AvatarsPaths.Count - 1 do
++  procedure AddFrom(const Directory: IPath);
++  var
++    J, Len: integer;
++    Iter: IFileIterator;
++    FileInfo: TFileInfo;
++    AvatarPath: IPath;
++    Hash: string;
+   begin
+     for J := Low(Extensions) to High(Extensions) do
+     begin
+-      Iter := FileSystem.FileFind(IPath(AvatarsPaths[I]).Append('*' + Extensions[J]), 0);
+-      while (Iter.HasNext) do
++      Iter := FileSystem.FileFind(Directory.Append('*' + Extensions[J]), 0);
++      while Iter.HasNext do
+       begin
+         FileInfo := Iter.Next;
+-        AvatarPath := IPath(AvatarsPaths[I]).Append(FileInfo.Name);
++        AvatarPath := Directory.Append(FileInfo.Name);
+         Hash := UpperCase(MD5Print(MD5File(AvatarPath.ToNative)));
+-        if (not AvatarExists(Hash)) then
++        if not AvatarExists(Hash) then
+         begin
+           Len := Length(AvatarsList);
+           SetLength(AvatarsList, Len + 1);
+@@ -128,6 +184,14 @@ begin
+       end;
+     end;
+   end;
++
++begin
++  // Keep the bundled gallery next to the default avatar in the carousel.
++  SetLength(AvatarsList, 1);
++  for I := 0 to AvatarsPaths.Count - 1 do
++    AddFrom(IPath(AvatarsPaths[I]).Append('karaflow'));
++  for I := 0 to AvatarsPaths.Count - 1 do
++    AddFrom(IPath(AvatarsPaths[I]));
+ end;
+ 
+ function TAvatarManager.AddAvatar(const Filename: IPath): TAvatar;
+diff --git a/src/screens/UScreenName.pas b/src/screens/UScreenName.pas
+index 5e161e7..942f59b 100644
+--- a/src/screens/UScreenName.pas
++++ b/src/screens/UScreenName.pas
+@@ -25,6 +25,8 @@
+ 
+ unit UScreenName;
+ 
++{$codepage utf8}
++
+ interface
+ 
+ {$IFDEF FPC}
+@@ -85,6 +87,10 @@ type
+       APlayerColor: array of integer;
+ 
+       PlayerAvatarButton: array of integer;
++      function StagePlayersEnabled: boolean;
++      function SelectStageAvatarAt(X, Y: integer): boolean;
++      procedure DrawStagePlayers;
++      function StageAvatarWidth(Height: single): single;
+ 
+     public
+       Goto_SingScreen: boolean; //If true then next Screen in SingScreen
+@@ -129,6 +135,7 @@ uses
+   UGraphic,
+   UHelp,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UMain,
+   UMenuButton,
+@@ -140,6 +147,12 @@ uses
+   UUnicodeUtils,
+   Math;
+ 
++const
++  StageConfirmX = 588;
++  StageConfirmY = 553;
++  StageConfirmWidth = 176;
++  StageConfirmHeight = 34;
++
+ function TScreenName.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
+ var
+   I: integer;
+@@ -147,6 +160,17 @@ var
+ begin
+   Result := true;
+ 
++  if StagePlayersEnabled and BtnDown and (MouseButton = SDL_BUTTON_LEFT) then
++  begin
++    if (X * RenderW >= StageConfirmX * ScreenW) and
++       (X * RenderW < (StageConfirmX + StageConfirmWidth) * ScreenW) and
++       (Y * RenderH >= StageConfirmY * ScreenH) and
++       (Y * RenderH < (StageConfirmY + StageConfirmHeight) * ScreenH) then
++      Exit(ParseInput(SDLK_RETURN, 0, true));
++    if SelectStageAvatarAt(Round(X * RenderW / ScreenW), Round(Y * RenderH / ScreenH)) then
++      Exit;
++  end;
++
+   inherited ParseMouse(MouseButton, BtnDown, X, Y);
+   SetTextInput(Button[PlayerName].Selected);
+ 
+@@ -518,6 +542,7 @@ procedure TScreenName.GenerateAvatars();
+ var
+   I: integer;
+   Avatar: TAvatar;
++  AvatarFile: IPath;
+ begin
+ 
+   SetLength(PlayerAvatarButton, Length(AvatarsList) + 1);
+@@ -525,7 +550,11 @@ begin
+   // 1st no-avatar dummy
+   for I := 1 to UIni.IMaxPlayerCount do
+   begin
+-    NoAvatarTexture[I] := Renderer.GetTexture(Skin.GetTextureFileName('NoAvatar_P' + IntToStr(I)), TEXTURE_TYPE_TRANSPARENT, $FFFFFF);
++    AvatarFile := Skin.GetTextureFileName('NoAvatar_P' + IntToStr(I));
++    if StagePlayersEnabled then
++      NoAvatarTexture[I] := LoadRoundAvatarTexture(AvatarFile)
++    else
++      NoAvatarTexture[I] := Renderer.GetTexture(AvatarFile, TEXTURE_TYPE_TRANSPARENT, $FFFFFF);
+   end;
+ 
+   // create no-avatar
+@@ -548,7 +577,10 @@ begin
+     if (Avatar <> nil) then
+     begin
+       Button[PlayerAvatarButton[I]].Texture.Free;
+-      Button[PlayerAvatarButton[I]].Texture := Avatar.GetTexture();
++      if StagePlayersEnabled then
++        Button[PlayerAvatarButton[I]].Texture := LoadRoundAvatarTexture(AvatarsList[I])
++      else
++        Button[PlayerAvatarButton[I]].Texture := Avatar.GetTexture();
+       Button[PlayerAvatarButton[I]].Selectable := false;
+       Button[PlayerAvatarButton[I]].Selected := false;
+       Button[PlayerAvatarButton[I]].Visible := false;
+@@ -786,6 +818,7 @@ begin
+   end;
+ 
+   PlayerSelect := AddButton(Theme.Name.PlayerSelectCurrent);
++  Button[PlayerSelect].Visible := not StagePlayersEnabled;
+ 
+   PlayerAvatar := AddButton(Theme.Name.PlayerButtonAvatar);
+   PlayerAvatarIID := High(Interactions);
+@@ -801,6 +834,16 @@ begin
+   Theme.Name.SelectPlayerLevel.showArrows := true;
+   PlayerSelectLevel := AddSelectSlide(Theme.Name.SelectPlayerLevel, LevelIndex, IDifficultyTranslated);
+ 
++  if StagePlayersEnabled then
++  begin
++    Button[PlayerAvatar].X := 334;
++    Button[PlayerAvatar].Y := 302;
++    Button[PlayerAvatar].W := 142;
++    Button[PlayerAvatar].H := 121;
++    SelectsS[PlayerColor].X := 142;
++    SelectsS[PlayerSelectLevel].X := 142;
++  end;
++
+   isScrolling := false;
+ 
+   GenerateAvatars();
+@@ -944,6 +987,7 @@ var
+   Padding:  real;
+   X:        real;
+   Factor:   real;
++  CenterX, CenterY: single;
+ begin
+ 
+   VS := Length(AvatarsList);
+@@ -1009,12 +1053,25 @@ begin
+       begin
+         Button[B].X := Theme.Name.PlayerAvatar.X;
+         Button[B].Y := Theme.Name.PlayerAvatar.Y;
++        Button[B].W := Theme.Name.PlayerAvatar.W;
++        Button[B].H := Theme.Name.PlayerAvatar.H;
+ 
+         AvatarCurrent := AvatarTarget;
+         
+         isScrolling := false;
+-      end
++      end;
+ 
++      if StagePlayersEnabled then
++        with Button[B] do
++        begin
++          CenterX := Theme.Name.PlayerAvatar.X + Theme.Name.PlayerAvatar.W / 2;
++          CenterX := CenterX + (X + W / 2 - CenterX) * 0.62;
++          CenterY := Y + H / 2 - 7;
++          H := H * 0.60;
++          W := StageAvatarWidth(H);
++          X := CenterX - W / 2;
++          Y := CenterY - H / 2;
++        end;
+     end
+     else
+     begin
+@@ -1078,18 +1135,163 @@ begin
+ 
+ end;
+ 
++function TScreenName.StagePlayersEnabled: boolean;
++begin
++  Result := LocalLookEnabled and (ITheme[Ini.Theme] = 'Modern');
++end;
++
++function TScreenName.SelectStageAvatarAt(X, Y: integer): boolean;
++var
++  I, Count, Target: integer;
++
++  function Contains(Control: TButton): boolean;
++  begin
++    Result := (X >= Control.X) and (X < Control.X + Control.W) and
++      (Y >= Control.Y) and (Y < Control.Y + Control.H);
++  end;
++
++begin
++  Count := Length(AvatarsList);
++  for I := -2 to 2 do
++  begin
++    Target := (Round(AvatarTarget) + I + 2 * Count) mod Count;
++    if Button[PlayerAvatarButton[Target]].Visible and
++       Contains(Button[PlayerAvatarButton[Target]]) then
++    begin
++      SetInteraction(PlayerAvatarIID);
++      StopTextInput;
++      if I <> 0 then
++      begin
++        AvatarTarget := AvatarTarget + I;
++        // Keep the interpolation local when crossing either end of the carousel.
++        AvatarCurrent := AvatarCurrent + Target - AvatarTarget;
++        AvatarTarget := Target;
++        isScrolling := true;
++        PlayerAvatars[PlayerIndex] := Target;
++        SetPlayerAvatar(PlayerIndex);
++      end;
++      Exit(true);
++    end;
++  end;
++  Result := Contains(Button[PlayerAvatar]);
++  if Result then
++  begin
++    SetInteraction(PlayerAvatarIID);
++    StopTextInput;
++  end;
++end;
++
++function TScreenName.StageAvatarWidth(Height: single): single;
++begin
++  Result := Height * (RenderW / RenderH) * (ScreenH / ScreenW);
++end;
++
++procedure TScreenName.DrawStagePlayers;
++var I: integer;
++    X, Y, W, H: single;
++    Tint: TRGB;
++    Accent: TStageColor;
++    SavedReflection: boolean;
++    AvatarName: UTF8String;
++
++  procedure ControlCard(Left, Top, Width, Height: single; Focused: boolean);
++  begin
++    if Focused then StageCard(Left, Top, Width, Height, StageSelected, StageAccent)
++    else StageCard(Left, Top, Width, Height, StageSurface, StageBorder);
++  end;
++
++  procedure DrawSlide(Index: integer; const Caption: UTF8String);
++  var Left, Top, Width, Height: single;
++      Current: integer;
++  begin
++    with SelectsS[Index] do
++    begin
++      Left := TextureSBG.X;
++      Top := TextureSBG.Y;
++      Width := TextureSBG.W;
++      Height := TextureSBG.H;
++      Current := SelectedOption;
++      StageLabel(PosX + 8, Top + 2, Left - PosX - 18, 19, Caption, StageMuted);
++      ControlCard(Left, Top, Width, Height, Selected);
++      if (Current >= 0) and (Current <= High(TextOptT)) then
++        StageLabel(Left + 29, Top + 1, Width - 58, 18, TextOptT[Current], StageText, true);
++      if Current > 0 then StageLabel(Left + 6, Top, 18, 20, '‹', StageAccent, true);
++      if Current < High(TextOptT) then StageLabel(Left + Width - 18, Top, 18, 20, '›', StageAccent, true);
++    end;
++  end;
++
++begin
++  StageBackdrop('Configuración');
++  StageLabel(36, 84, 728, 31, 'Jugadores', StageText, true);
++  StageCard(36, 116, 728, 421, StageHeader, StageBorder);
++  DrawSlide(PlayersCount, 'Número de jugadores');
++
++  for I := 0 to UIni.IPlayersVals[CountIndex] - 1 do
++  begin
++    X := Statics[PlayerCurrent[I]].Texture.X;
++    Y := Statics[PlayerCurrent[I]].Texture.Y;
++    W := Statics[PlayerCurrent[I]].Texture.W;
++    H := Statics[PlayerCurrent[I]].Texture.H;
++    ControlCard(X - 5, Y - 3, W + 10, H + 24, I = PlayerIndex);
++    with Statics[PlayerCurrentAvatar[I]].Texture do
++    begin
++      H := 41;
++      W := StageAvatarWidth(H);
++      X := Theme.Name.PlayerSelectAvatar[I].X +
++        (Theme.Name.PlayerSelectAvatar[I].W - W) / 2;
++      Y := Theme.Name.PlayerSelectAvatar[I].Y + 5;
++    end;
++    Statics[PlayerCurrentAvatar[I]].Draw;
++    Tint := GetPlayerColor(Num[I]);
++    Accent.R := 0.48 + 0.52 * Tint.R;
++    Accent.G := 0.48 + 0.52 * Tint.G;
++    Accent.B := 0.48 + 0.52 * Tint.B;
++    StageRoundedFill(X - 1, Y + 65, 4, 10, 2, Accent);
++    StageLabel(X + 8, Y + 61, W - 3, 15, PlayerNames[I], StageText, true);
++  end;
++
++  StageLabel(98, 287, 155, 18, 'Avatar', StageMuted);
++  with Button[PlayerAvatar] do ControlCard(X, Y, W, H, Selected);
++  AvatarName := 'Avatar de jugador';
++  if PlayerAvatars[PlayerIndex] > 0 then
++    AvatarName := ChangeFileExt(AvatarsList[PlayerAvatars[PlayerIndex]].GetName.ToUTF8, '');
++  with Button[PlayerAvatar] do
++    StageLabel(X + 9, Y + H - 27, W - 18, 16, AvatarName, StageText, true);
++  for I := 0 to High(PlayerAvatarButton) do
++  begin
++    SavedReflection := Button[PlayerAvatarButton[I]].Reflection;
++    Button[PlayerAvatarButton[I]].Reflection := false;
++    Button[PlayerAvatarButton[I]].Draw;
++    Button[PlayerAvatarButton[I]].Reflection := SavedReflection;
++  end;
++
++  StageLabel(179, 445, 83, 18, 'Nombre', StageMuted);
++  with Button[PlayerName] do ControlCard(X, Y, W, H, Selected);
++  Button[PlayerName].Text[0].Draw;
++  DrawSlide(PlayerColor, 'Color');
++  DrawSlide(PlayerSelectLevel, 'Dificultad');
++
++  StageFill(0, 545, 800, 55, StageHeader);
++  StageFill(36, 545, 728, 1, StageBorder);
++  StageLabel(36, 560, 500, 16, '↑ ↓  Navegar     ← →  Cambiar     Esc  Volver', StageMuted);
++  StageCard(StageConfirmX, StageConfirmY, StageConfirmWidth, StageConfirmHeight, StageSelected, StageAccent);
++  StageLabel(602, 560, 154, 18, 'Intro  Confirmar', StageText, true);
++end;
++
+ function TScreenName.Draw: boolean;
+ var
+   dx: real;
+   dt: real;
+   I: integer;
++  Modern: boolean;
+ begin
++  Modern := StagePlayersEnabled;
+   //inherited Draw;
+   //heres a little Hack, that causes the Statics
+   //are Drawn after the Buttons because of some Blending Problems.
+   //This should cause no Problems because all Buttons on this screen
+   //Has Z Position.
+-  DrawBG;
++  if not Modern then DrawBG;
+ 
+   if Ini.ReloadNames then
+   begin
+@@ -1117,6 +1319,11 @@ begin
+ 
+   // set current name = name in list
+   Text[PlayerCurrentText[PlayerIndex]].Text := Button[PlayerName].Text[0].Text;
++  if Modern then
++  begin
++    DrawStagePlayers;
++    Exit(true);
++  end;
+ 
+   //Instead of Draw FG Procedure:
+   //We draw Buttons for our own

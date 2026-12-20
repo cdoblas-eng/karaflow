@@ -14,6 +14,13 @@ git checkout -q --detach "$sha"
 case "${2:-control}" in
   control) git apply "$here/usdx.patch"
            git apply "$here/lobby.patch"
+           git apply "$here/stage.patch"
+           git apply "$here/selector.patch"
+           git apply "$here/selector-menu.patch"
+           git apply "$here/players.patch"
+           mkdir -p game/avatars/karaflow
+           cp "$here"/art/avatars/*.png game/avatars/karaflow/
+           cp "$here"/art/Modern/*.png game/themes/Modern/
            cp "$here"/ULocal*.pas src/base/ ;;
   baseline) ;;
   *) exit 2 ;;

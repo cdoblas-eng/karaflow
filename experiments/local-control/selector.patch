@@ -1,0 +1,225 @@
+diff --git a/src/screens/UScreenSong.pas b/src/screens/UScreenSong.pas
+index aaae13b..d3fdaf1 100644
+--- a/src/screens/UScreenSong.pas
++++ b/src/screens/UScreenSong.pas
+@@ -349,6 +349,7 @@ implementation
+ uses
+   UAudioPlaybackBase,
+   UGraphic,
++  ULocalLook,
+   UHelp,
+   ULog,
+   UMain,
+@@ -1650,6 +1651,7 @@ begin
+ end;
+
+ function TScreenSong.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Shortcut: cardinal;
+ begin
+
+   // transfer mousecords to the 800x600 raster we use to draw
+@@ -1670,6 +1672,12 @@ begin
+   end
+   else // no extension visible
+   begin
++    if LocalSelectorLook and FreeListMode and (Songs.SongList.Count > 0) and
++       BtnDown and (MouseButton = SDL_BUTTON_LEFT) then
++    begin
++      Shortcut := StageSelectorKeyAt(X, Y);
++      if Shortcut <> 0 then Exit(ParseInput(Shortcut, 0, true));
++    end;
+
+     case TSongMenuMode(Ini.SongMenu) of
+       smChessboard: Result := ParseMouseChessboard(MouseButton, BtnDown, X, Y);
+@@ -2623,8 +2631,10 @@ var
+   Pos:    real;
+   VS:     integer;
+   Padding:     real;
+-  X,AutoWidthCorrection:        real;
++  X, AutoWidthCorrection, FittedW, FittedH: real;
++  Modern: boolean;
+ begin
++  Modern := LocalSelectorLook;
+   VS := CatSongs.VisibleSongs();
+
+   //calculate Auto-Width-Correction
+@@ -2664,6 +2674,16 @@ begin
+         Button[B].X := Theme.Song.Cover.X + Theme.Song.Cover.W * X - Padding;
+         Button[B].Y := ((Theme.Song.Cover.Y) + ((Theme.Song.Cover.H) - Abs(Theme.Song.Cover.H * cos(Angle))) * 0.5) - (Button[B].H - (Button[B].H/AutoWidthCorrection));
+         Button[B].Z := 0.95 - Abs(Pos) * 0.01;
++        if Modern and (Button[B].Y < 94) and (Button[B].H > 0) then
++        begin
++          // Keep the cover below the header on wide screens without stretching it.
++          FittedH := Max(1, Button[B].H - (94 - Button[B].Y));
++          FittedW := Button[B].W * FittedH / Button[B].H;
++          Button[B].X := Button[B].X + (Button[B].W - FittedW) / 2;
++          Button[B].Y := 94;
++          Button[B].W := FittedW;
++          Button[B].H := FittedH;
++        end;
+
+         if VS < 5 then
+         begin
+@@ -3338,8 +3358,10 @@ var
+   VideoAlpha: real;
+   Position:   real;
+   I, J:       integer;
++  Modern, SavedReflection, SavedDepth: boolean;
++  Detail: UTF8String;
+ begin
+-
++  Modern := LocalSelectorLook;
+   FadeMessage();
+
+   if (PreviewEnd > 0) and (AudioPlayback.Position >= PreviewEnd) then
+@@ -3452,14 +3474,16 @@ begin
+   //are Drawn after the Buttons because of some Blending Problems.
+   //This should cause no Problems because all Buttons on this screen
+   //Has Z Position.
+-  //Draw BG
+-  DrawBG;
++  if Modern then
++  begin
++    Renderer.SetClearColor(StageBase.R, StageBase.G, StageBase.B, 1);
++    Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
++  end
++  else DrawBG;
+
+   // StaticsList
+   for I := 0 to High(StaticsList) do
+-  begin
+-    StaticsList[I].Draw;
+-  end;
++    if not Modern or (ListMinLine + I < CatSongs.VisibleSongs) then StaticsList[I].Draw;
+
+   // Jukebox Playlist
+   if (Mode = smJukebox) then
+@@ -3537,7 +3561,10 @@ begin
+         // todo: there's probably a better way to set the selected one
+         //  but it's better than every not-yet-selected button being rendered as selected
+         Button[I].SetSelect(I = Interaction);
++        SavedReflection := Button[I].Reflection;
++        if Modern then Button[I].Reflection := false;
+         Button[I].Draw;
++        Button[I].Reflection := SavedReflection;
+     end;
+   end;
+
+@@ -3574,8 +3601,8 @@ begin
+         fCurrentVideo.ReflectionSpacing := Reflectionspacing;
+       end;
+     end;
+-    if Button[interaction].Reflection or (Theme.Song.Cover.SelectReflection) then
+-      fCurrentVideo.Reflection := true;
++    fCurrentVideo.Reflection := not Modern and
++      (Button[interaction].Reflection or Theme.Song.Cover.SelectReflection);
+
+     fCurrentVideo.AspectCorrection := acoCrop;
+
+@@ -3588,14 +3615,39 @@ begin
+
+   // Statics
+   for I := 0 to High(Statics) do
++  begin
++    if Modern and (I = StaticCat) then Continue;
++    if Modern and (I <= High(Theme.Song.Statics)) and
++       ((Theme.Song.Statics[I].Tex = 'Leiste1') or (Theme.Song.Statics[I].Tex = 'Leiste2')) then Continue;
++    SavedReflection := Statics[I].Reflection;
++    if Modern then Statics[I].Reflection := false;
+     Statics[I].Draw;
++    Statics[I].Reflection := SavedReflection;
++  end;
+
+   // and texts
+   for I := 0 to High(Text) do
++  begin
++    if Modern and (I = TextCat) then Continue;
++    SavedReflection := Text[I].Reflection;
++    if Modern then Text[I].Reflection := false;
+     Text[I].Draw;
++    Text[I].Reflection := SavedReflection;
++  end;
+
+   Equalizer.Draw;
+
++  if Modern then
++  begin
++    Detail := Text[TextCat].Text;
++    if Detail = Theme.Song.TextCat.Text then
++      Detail := Format('%d canciones en la biblioteca', [Songs.SongList.Count]);
++    SavedDepth := Renderer.DepthTest;
++    Renderer.DepthTest := false;
++    DrawLocalSelector(Detail, FreeListMode and (Songs.SongList.Count > 0));
++    Renderer.DepthTest := SavedDepth;
++  end;
++
+   DrawExtensions;
+
+   //if (Mode = smPartyTournament) then
+@@ -4373,7 +4425,7 @@ begin
+     Text[TextParty[I]].Visible := Visible;
+
+   //Set Visibility of Non Party Statics and Text
+-  Visible := not Visible;
++  Visible := not Visible and not LocalSelectorLook;
+
+   for I := 0 to High(StaticNonParty) do
+     Statics[StaticNonParty[I]].Visible := Visible;
+diff --git a/src/screens/UScreenSongJumpto.pas b/src/screens/UScreenSongJumpto.pas
+index df0b1b1..09bc09b 100644
+--- a/src/screens/UScreenSongJumpto.pas
++++ b/src/screens/UScreenSongJumpto.pas
+@@ -78,6 +78,7 @@ uses
+   UHelp,
+   UIni,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UMain,
+   UParty,
+@@ -179,6 +180,7 @@ end;
+ constructor TScreenSongJumpto.Create;
+ var
+   ButtonID: integer;
++  FilterStyle: TThemeSelectSlide;
+ begin
+   inherited Create;
+
+@@ -194,7 +196,13 @@ begin
+   Button[ButtonID].Text[0].Writable := true;
+
+   fSelectType := fltAll;
+-  AddSelectSlide(Theme.SongJumpto.SelectSlideType, PInteger(@fSelectType)^, Theme.SongJumpto.IType);
++  FilterStyle := Theme.SongJumpto.SelectSlideType;
++  if LocalLookEnabled and (ITheme[Ini.Theme] = 'Modern') then
++  begin
++    FilterStyle.ArrowW := 14;
++    FilterStyle.ArrowH := 25;
++  end;
++  AddSelectSlide(FilterStyle, PInteger(@fSelectType)^, Theme.SongJumpto.IType);
+
+   Interaction := 0;
+   fLastPlayed  := 0;
+@@ -240,9 +248,21 @@ begin
+ end;
+
+ function TScreenSongJumpto.Draw: boolean;
++var SavedVisible: boolean;
+ begin
+   Renderer.ClearFrameBuffer(CLEAR_DEPTH);
+-  Result := inherited Draw;
++  if not LocalSelectorLook or (Length(Statics) = 0) then Exit(inherited Draw);
++
++  DrawBG;
++  DrawLocalSongSearch;
++  // Replace the theme's panel while retaining its input, filter and result count.
++  SavedVisible := Statics[0].Visible;
++  Statics[0].Visible := false;
++  try
++    Result := DrawFG;
++  finally
++    Statics[0].Visible := SavedVisible;
++  end;
+ end;
+
+ procedure TScreenSongJumpto.SetTextFound(Count: cardinal);

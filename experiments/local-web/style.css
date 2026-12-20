@@ -5,6 +5,9 @@
  */
 
 :root {
+  --radius-control: .7rem;
+  --radius-card: .9rem;
+  --radius-tag: .5rem;
   color-scheme: dark;
   font: 1rem/1.5 system-ui, sans-serif;
   background: #10151b;
@@ -27,7 +30,7 @@ li {
   justify-content: space-between;
   padding: .8rem 1rem;
   border: 1px solid #3b4652;
-  border-radius: .6rem;
+  border-radius: var(--radius-card);
   background: #171f28;
 }
 li span { display: block; color: #c1ccd7; }
@@ -35,17 +38,18 @@ button {
   background: #a4e9cf;
   color: #172f25;
   border: 0;
-  border-radius: .4rem;
+  border-radius: var(--radius-control);
   font: inherit;
   font-weight: 650;
   padding: .45rem .85rem;
   min-height: 2.75rem;
   cursor: pointer;
 }
+input:not([type="checkbox"]), select { border-radius: var(--radius-control); }
 button:disabled { background: #394550; color: #c1ccd7; cursor: default; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #notice { color: #fed699; }
-#host-mobile-invite details { padding: .8rem 1rem; border: 1px solid #3b4652; border-radius: .6rem; }
+#host-mobile-invite details { padding: .8rem 1rem; border: 1px solid #3b4652; border-radius: var(--radius-card); }
 #host-mobile-invite summary { color: #a4e9cf; cursor: pointer; }
 #host-mobile-invite img { display: block; max-width: 100%; height: auto; margin: .75rem 0; image-rendering: pixelated; }
 #host-mobile-invite img[hidden] { display: none; }
@@ -78,7 +82,7 @@ li button { flex-shrink: 0; }
 .auto-option { display: flex; align-items: center; gap: .55rem; margin-top: .75rem; }
 .auto-option input { width: 1.15rem; height: 1.15rem; accent-color: #a4e9cf; }
 .helper { color: #c1ccd7; }
-.countdown { margin: .75rem 0; padding: .65rem .85rem; border-left: 3px solid #a4e9cf; }
+.countdown { margin: .75rem 0; padding: .65rem .85rem; border-left: 3px solid #a4e9cf; border-radius: var(--radius-card); background: #171f28; }
 .catalog-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .catalog-filters label { min-width: 0; }
 .catalog-filters select {

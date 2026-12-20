@@ -4,13 +4,11 @@ Karaflow conecta UltraStar Deluxe con una web local para organizar sesiones de k
 
 La primera versión se probó en un Mac M1. La [guía de macOS](release/macos/LEEME.md) explica cómo iniciar una sesión. El [ADR-001](docs/decisions/ADR-001-control-local.md) documenta la integración con USDX y la [ficha del hito 2](docs/milestones/02-servicio-web-local.md) recoge las pruebas de red local.
 
-La primera publicación de referencia es [Karaflow 0.2.1](https://github.com/cdoblas-eng/karaflow/releases/tag/v0.2.1). La [ficha de la versión](docs/releases/0.2.1.md) explica cómo generar el paquete localmente en un Mac con Apple Silicon.
-
-La versión de desarrollo usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
+La versión actual es [Karaflow 0.3.17](https://github.com/cdoblas-eng/karaflow/releases/tag/v0.3.17). Usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [ficha de la versión](docs/releases/0.3.17.md) explica cómo generar el paquete para Apple Silicon. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
 
 ## Construcción y pruebas
 
-Los scripts usan una copia aislada de la revisión de USDX indicada en el [aviso de licencias](LICENCIAS.md). Para empaquetar la versión de desarrollo en Mac, instala Rust con Cargo y las [dependencias de compilación de USDX](docs/research/00-baseline.md).
+Los scripts usan una copia aislada de la revisión de USDX indicada en el [aviso de licencias](LICENCIAS.md). Para empaquetar la versión en Mac, instala Rust con Cargo y las [dependencias de compilación de USDX](docs/research/00-baseline.md).
 
 ```sh
 git clone https://github.com/UltraStar-Deluxe/USDX.git ../USDX
