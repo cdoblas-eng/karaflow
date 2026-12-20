@@ -1,4 +1,4 @@
-# Karaflow 0.3.17 · Mac con Apple Silicon
+# Karaflow 0.3.19-dev · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.

@@ -28,7 +28,9 @@ fi
 test -x "$app/Contents/MacOS/ultrastardx"
 codesign --verify --deep --strict "$app"
 test "$(lipo -archs "$app/Contents/MacOS/ultrastardx")" = arm64
-for texture in "$root"/experiments/local-control/art/Modern/*.png; do
+cmp "$root/experiments/local-control/art/brand/karaflow.icns" "$app/Contents/Resources/ultrastardx.icns"
+cmp "$root/experiments/local-control/art/brand/ultrastardx-icon.png" "$app/Contents/Resources/icons/ultrastardx-icon.png"
+for texture in "$root"/experiments/local-control/art/Modern/*.png "$root"/experiments/local-control/art/Modern/*.jpg; do
   cmp "$texture" "$app/Contents/themes/Modern/${texture##*/}"
 done
 
@@ -61,6 +63,7 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
   GIT_CEILING_DIRECTORIES=$(cd .. && pwd -P)
   export GIT_CEILING_DIRECTORIES
   git apply "$root/experiments/local-control/usdx.patch"
+  git apply "$root/experiments/local-control/brand.patch"
   git apply "$root/experiments/local-control/lobby.patch"
   git apply "$root/experiments/local-control/stage.patch"
   git apply "$root/experiments/local-control/selector.patch"
@@ -69,7 +72,8 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
   cp "$root"/experiments/local-control/ULocal*.pas src/base/
   mkdir -p game/avatars/karaflow
   cp "$root"/experiments/local-control/art/avatars/*.png game/avatars/karaflow/
-  cp "$root"/experiments/local-control/art/Modern/*.png game/themes/Modern/
+  cp "$root"/experiments/local-control/art/Modern/*.png "$root"/experiments/local-control/art/Modern/*.jpg game/themes/Modern/
+  python3 "$root/experiments/local-control/brand-assets.py" game
 )
 cp -R "$root/experiments/local-control" "$stage/fuentes/Karaflow/experiments/"
 web_source="$stage/fuentes/Karaflow/experiments/local-web"

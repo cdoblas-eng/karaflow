@@ -13,6 +13,7 @@ cd "$dest"
 git checkout -q --detach "$sha"
 case "${2:-control}" in
   control) git apply "$here/usdx.patch"
+           git apply "$here/brand.patch"
            git apply "$here/lobby.patch"
            git apply "$here/stage.patch"
            git apply "$here/selector.patch"
@@ -20,8 +21,9 @@ case "${2:-control}" in
            git apply "$here/players.patch"
            mkdir -p game/avatars/karaflow
            cp "$here"/art/avatars/*.png game/avatars/karaflow/
-           cp "$here"/art/Modern/*.png game/themes/Modern/
-           cp "$here"/ULocal*.pas src/base/ ;;
+           cp "$here"/art/Modern/*.png "$here"/art/Modern/*.jpg game/themes/Modern/
+           cp "$here"/ULocal*.pas src/base/
+           python3 "$here/brand-assets.py" game ;;
   baseline) ;;
   *) exit 2 ;;
 esac
@@ -35,9 +37,6 @@ PKG_CONFIG_PATH=/opt/homebrew/opt/sqlite/lib/pkgconfig ./configure --without-ope
 make macos-standalone-app >> build.log 2>&1
 if [ "${2:-control}" = control ]; then
   cp "$here/art/brand/karaflow.icns" "UltraStar Deluxe.app/Contents/Resources/ultrastardx.icns"
-  if [ -d "UltraStar Deluxe.app/Contents/Resources/icons" ]; then
-    cp "$here/art/brand/ultrastardx-icon.png" "UltraStar Deluxe.app/Contents/Resources/icons/ultrastardx-icon.png"
-  fi
   plutil -replace CFBundleDisplayName -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"
   plutil -replace CFBundleName -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"
   plutil -replace CFBundleGetInfoString -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"

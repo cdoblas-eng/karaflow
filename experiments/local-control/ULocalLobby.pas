@@ -349,7 +349,7 @@ begin
     else
     begin
       if Online then StageLabel(36, 174, 456, 20, 'Todavía no hay peticiones.', StageMuted)
-      else StageLabel(36, 174, 456, 20, 'Abre el servicio de Karaflow para recibir peticiones.', StageMuted);
+      else StageLabel(36, 174, 456, 20, 'Abre el servicio de KaraFlow para recibir peticiones.', StageMuted);
       if MusicPlaying then
       begin
         StageCard(36, 238, 456, 110, StageSelected, StageBorder);

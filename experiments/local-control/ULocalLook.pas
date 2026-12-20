@@ -62,7 +62,7 @@ implementation
 
 uses
   Math, SDL2, SysUtils, UCommon, UGraphic, UIni, ULanguage, UNote, UParty, URenderer, UScreenSong,
-  USong, UText, UThemes, UUnicodeUtils;
+  UPathUtils, USong, UText, UThemes, UUnicodeUtils;
 
 function LocalLookEnabled: boolean;
 begin
@@ -239,14 +239,35 @@ begin
   PrintText(Line);
 end;
 
+procedure DrawStageLogo(X, Y, W, H: single);
+var
+  Icon: TTexture;
+  Ratio, Width, Height: single;
+begin
+  Ratio := (RenderW / RenderH) * (ScreenH / ScreenW);
+  Width := Min(W, H * Ratio);
+  Height := Width / Ratio;
+  Icon := Renderer.GetTexture(ResourcesPath.Append('icons/ultrastardx-icon.png'),
+    TEXTURE_TYPE_TRANSPARENT);
+  try
+    Icon.X := X + (W - Width) / 2;
+    Icon.Y := Y + (H - Height) / 2;
+    Icon.W := Width;
+    Icon.H := Height;
+    Icon.Z := 0;
+    Renderer.DrawTexture(Icon);
+  finally
+    Icon.Free;
+  end;
+end;
+
 procedure StageBackdrop(const Section: UTF8String);
 begin
   Renderer.SetClearColor(StageBase.R, StageBase.G, StageBase.B, 1);
   Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
   StageFill(0, 0, 800, 81, StageHeader);
-  StageRoundedFill(36, 24, 32, 32, 8, StageAccent);
-  StageLabel(44, 26, 22, 20, 'K', StageInk, true);
-  StageLabel(79, 24, 220, 22, 'Karaflow', StageText, true);
+  DrawStageLogo(32, 15, 42, 49);
+  StageLabel(79, 24, 220, 22, 'KaraFlow', StageText, true);
   StageLabel(558, 31, 206, 16, Section, StageMuted);
   StageFill(36, 80, 728, 1, StageBorder);
 end;
@@ -254,8 +275,7 @@ end;
 procedure DrawLocalSongBar(const Title, Artist, Clock: UTF8String; Progress: real);
 begin
   StageFill(0, 0, 800, 81, StageHeader);
-  StageRoundedFill(36, 24, 32, 32, 8, StageAccent);
-  StageLabel(44, 26, 22, 20, 'K', StageInk, true);
+  DrawStageLogo(32, 15, 42, 49);
   StageLabel(82, 8, 565, 32, Title, StageText, true);
   StageLabel(83, 47, 565, 19, Artist, StageMuted);
   if Clock <> '' then StageLabel(657, 23, 106, 28, Clock, StageText, true);
@@ -294,7 +314,7 @@ procedure DrawLocalPerformanceBar(const Title, Artist, Clock: UTF8String; Progre
 var ArtistX: single;
 begin
   Renderer.DrawQuad(0, 0, 0, 800, 42, StageHeader.R, StageHeader.G, StageHeader.B, 0.88);
-  StageLabel(36, 8, 24, 21, 'K', StageAccent, true);
+  DrawStageLogo(31, 2, 30, 36);
   StageLabel(64, 6, 432, 25, Title, StageText, true);
   ArtistX := 76 + Min(TextWidth(Title), 432);
   StageLabel(ArtistX, 10, 663 - ArtistX, 18, Artist, StageMuted);
