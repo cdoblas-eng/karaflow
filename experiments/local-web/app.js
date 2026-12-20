@@ -10,16 +10,16 @@ const elements = Object.fromEntries(
   )
 );
 const phases = {
-  home: 'USDX está en el menú principal.',
-  players: 'USDX está en la pantalla de jugadores.',
-  ready: 'USDX listo para cantar.',
-  unavailable: 'Abre el selector de canciones en USDX.',
+  home: 'KaraFlow está en el menú principal.',
+  players: 'KaraFlow está en la pantalla de jugadores.',
+  ready: 'KaraFlow listo para cantar.',
+  unavailable: 'Abre el selector de canciones en KaraFlow.',
   loading: 'Preparando la canción…',
   playing: 'Cantando',
   paused: 'Partida en pausa',
-  results: 'Resultados en USDX.',
-  transition: 'USDX está cambiando de pantalla.',
-  offline: 'USDX no está disponible.',
+  results: 'Resultados en KaraFlow.',
+  transition: 'KaraFlow está cambiando de pantalla.',
+  offline: 'KaraFlow no está disponible.',
 };
 const causes = {
   natural: 'Fin natural', skipped: 'Saltada', cancelled: 'Cancelada',
@@ -29,16 +29,16 @@ const errors = {
   'invalid-id': 'La canción ya no está disponible. Actualizando el catálogo.',
   'busy': 'Ya hay una partida en marcha.',
   'conflict': 'El identificador de esta orden ya se usó con otra canción.',
-  'not-ready': 'USDX no está listo. Vuelve al selector de canciones.',
-  'stale-instance': 'USDX se reinició. Selecciona de nuevo la canción.',
+  'not-ready': 'KaraFlow no está listo. Vuelve al selector de canciones.',
+  'stale-instance': 'KaraFlow se reinició. Selecciona de nuevo la canción.',
   'not-head': 'Ese turno ya no está al principio de la cola.',
   'queue-first': 'Hay peticiones. Inicia el primer turno desde la cola.',
   'stale-turn': 'La petición ya no corresponde al catálogo. Retírala de la cola.',
   'limit': 'La sesión de prueba alcanzó el límite de inicios.',
-  'selection-failed': 'USDX no pudo seleccionar esa variante.',
+  'selection-failed': 'KaraFlow no pudo seleccionar esa variante.',
   'stale-run': 'Ese turno ya terminó.',
-  'stop-blocked': 'USDX está cambiando de pantalla o tiene un aviso abierto. Inténtalo de nuevo cuando puedas cantar.',
-  'stop-unavailable': 'Esta copia de USDX no admite el control de fin de turno.',
+  'stop-blocked': 'KaraFlow está cambiando de pantalla o tiene un aviso abierto. Inténtalo de nuevo cuando puedas cantar.',
+  'stop-unavailable': 'Esta copia de KaraFlow no admite el control de fin de turno.',
 };
 let state = null;
 let pending = null;
@@ -51,7 +51,7 @@ const songButtons = [];
 const search = new CatalogSearch(route => fetch(route), render);
 
 function render() {
-  elements.phase.textContent = state ? phases[state.phase] : 'USDX no está disponible.';
+  elements.phase.textContent = state ? phases[state.phase] : 'KaraFlow no está disponible.';
   search.update(state);
   const catalog = state?.catalogRevision ? search.results : state?.catalog ?? [];
   const key = JSON.stringify([state?.instance, catalog]);
@@ -92,7 +92,7 @@ function render() {
   elements.autoplay.disabled = !auto || state.phase === 'offline' || togglingAuto;
   renderCountdown(elements['auto-countdown'], auto);
   elements['auto-issue'].textContent = auto?.issue
-    ? 'Se detuvo el avance automático. Comprueba USDX e inicia el turno manualmente.' : '';
+    ? 'Se detuvo el avance automático. Comprueba KaraFlow e inicia el turno manualmente.' : '';
   elements.active.textContent = state?.active
     ? `Partida ${state.active.runId} · ${(Math.max(0, state.active.positionMs) / 1000).toFixed(1)} s`
     : 'Ninguna partida activa observada.';
@@ -189,7 +189,7 @@ async function start() {
   } catch {
     elements.notice.textContent = ending
       ? 'Fin del turno sin confirmar. Puedes reenviar la misma orden.'
-      : 'Inicio sin confirmar. Comprueba USDX antes de reenviar la misma orden.';
+      : 'Inicio sin confirmar. Comprueba KaraFlow antes de reenviar la misma orden.';
   } finally {
     sending = false;
     render();
@@ -206,7 +206,7 @@ async function refresh() {
       if (!sending && revision === startRevision) {
         if (pending?.body.instance && pending.body.instance !== snapshot.instance) {
           pending = null;
-          elements.notice.textContent = 'USDX se reinició. Selecciona de nuevo la canción.';
+          elements.notice.textContent = 'KaraFlow se reinició. Selecciona de nuevo la canción.';
         }
         state = snapshot;
         render();

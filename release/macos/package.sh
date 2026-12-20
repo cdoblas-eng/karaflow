@@ -37,7 +37,7 @@ target=${CARGO_TARGET_DIR:-"$stage/target"}
 cargo build --locked --release --manifest-path "$root/experiments/local-web/rust/Cargo.toml" --target-dir "$target"
 install -m 755 "$target/release/karaflow-web" "$destination/lib/karaflow-web"
 test "$(lipo -archs "$destination/lib/karaflow-web")" = arm64
-ditto "$app" "$destination/UltraStar Deluxe.app"
+ditto "$app" "$destination/KaraFlow.app"
 cp "$here/Karaflow.command" "$here/karaflow.py" "$here/LEEME.md" "$here/VERSION" "$destination/"
 cp "$root/LICENCIAS.md" "$destination/"
 cp -R "$root/licenses" "$destination/"
@@ -68,7 +68,7 @@ cp -R "$root/licenses" "$stage/fuentes/Karaflow/"
 tar --exclude='__pycache__' -czf "$destination/Fuentes.tar.gz" -C "$stage/fuentes" USDX Karaflow
 printf 'Karaflow %s\nUSDX %s\nArquitectura ARM64\n' "$version" "$revision" > "$destination/BUILD.txt"
 
-codesign --verify --deep --strict "$destination/UltraStar Deluxe.app"
+codesign --verify --deep --strict "$destination/KaraFlow.app"
 ditto -c -k --sequesterRsrc --keepParent "$destination" "$stage/$name.zip"
 (cd "$stage" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
 mv "$destination" "$package"

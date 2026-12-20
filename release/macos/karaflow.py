@@ -17,7 +17,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
-USDX = ROOT / 'UltraStar Deluxe.app/Contents/MacOS/ultrastardx'
+USDX = ROOT / 'KaraFlow.app/Contents/MacOS/ultrastardx'
 LIB = ROOT / 'lib'
 WEB = LIB / 'karaflow-web'
 SESSION_LOCK = Path.home() / 'Library/Application Support/Karaflow/session.lock'
@@ -122,7 +122,7 @@ def main():
     if sys.version_info < (3, 9):
         parser.error('Se requiere Python 3.9 o posterior')
     if not USDX.is_file():
-        parser.error('Falta el paquete de UltraStar Deluxe')
+        parser.error('Falta el paquete de KaraFlow')
     if not WEB.is_file():
         parser.error('Falta el servidor Karaflow compilado con Axum')
     if not args.short_fixtures and not args.songs.expanduser().is_dir():

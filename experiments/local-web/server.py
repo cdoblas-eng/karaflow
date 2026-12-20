@@ -173,7 +173,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host():
             return
         assets = HOST_ASSETS if self.server.is_host else GUEST_ASSETS
-        shared = {'/style.css': ('style.css', 'text/css'), '/catalog.js': ('catalog.js', 'text/javascript')}
+        shared = {
+            '/style.css': ('style.css', 'text/css'),
+            '/catalog.js': ('catalog.js', 'text/javascript'),
+            '/favicon.png': ('favicon.png', 'image/png'),
+            '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png'),
+        }
         if self.path in assets or self.path in shared:
             filename, media_type = assets.get(self.path) or shared[self.path]
             self.send_content(200, media_type, (HERE / filename).read_bytes())

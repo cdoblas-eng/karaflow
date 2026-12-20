@@ -35,7 +35,7 @@ const errors = {
   'slow-down': 'Espera un momento antes de hacer otra petición.',
   'already-queued': 'Esta versión ya está en la cola.',
   'invalid-id': 'Esa variante ya no está disponible.',
-  'stale-instance': 'USDX se reinició. Vuelve a elegir la canción.',
+  'stale-instance': 'KaraFlow se reinició. Vuelve a elegir la canción.',
   'engine-unavailable': 'El juego no está disponible ahora.',
 };
 let token = sessionStorage.getItem('karaflow-guest');

@@ -5,23 +5,23 @@
 
 const $ = id => document.getElementById(id);
 const phases = {
-  home: 'USDX está en el menú principal.',
-  players: 'USDX está en la pantalla de jugadores.',
-  ready: 'USDX está listo.',
+  home: 'KaraFlow está en el menú principal.',
+  players: 'KaraFlow está en la pantalla de jugadores.',
+  ready: 'KaraFlow está listo.',
   loading: 'Preparando la canción…',
   playing: 'Turno en reproducción.',
   paused: 'Partida en pausa.',
   results: 'Marcadores en la tele.',
-  transition: 'USDX está cambiando de pantalla…',
-  unavailable: 'Comprueba la pantalla de USDX en el Mac.',
-  offline: 'USDX está desconectado.',
+  transition: 'KaraFlow está cambiando de pantalla…',
+  unavailable: 'Comprueba la pantalla de KaraFlow en el Mac.',
+  offline: 'KaraFlow está desconectado.',
 };
 const issues = {
-  'not-ready': 'USDX aún no puede ejecutar esta orden.',
+  'not-ready': 'KaraFlow aún no puede ejecutar esta orden.',
   'queue-first': 'Inicia la primera petición de la cola.',
-  'stale-instance': 'USDX se reinició. Espera a que se actualice el mando.',
+  'stale-instance': 'KaraFlow se reinició. Espera a que se actualice el mando.',
   'not-head': 'La primera petición cambió. Vuelve a intentarlo.',
-  'navigation-unavailable': 'Esta copia de USDX requiere el adaptador actualizado.',
+  'navigation-unavailable': 'Esta copia de KaraFlow requiere el adaptador actualizado.',
   'start-unconfirmed': 'Comprueba el estado del turno y vuelve a intentarlo desde la cola.',
 };
 const controls = ['prepare', 'confirm', 'lobby', 'start'];
@@ -42,7 +42,7 @@ function render() {
   const queue = state.queue;
   const first = queue[0];
   const running = first?.phase === 'playing';
-  $('phase').textContent = state.screen === 'lobby' ? 'Sala de espera en la tele.' : phases[state.phase] ?? 'USDX está ocupado.';
+  $('phase').textContent = state.screen === 'lobby' ? 'Sala de espera en la tele.' : phases[state.phase] ?? 'KaraFlow está ocupado.';
   $('turn-label').textContent = running ? 'En reproducción' : 'Siguiente turno';
   $('song-title').textContent = first?.song.title ?? 'Cola vacía';
   $('song-artist').textContent = first?.song.artist ?? '';
@@ -87,7 +87,7 @@ async function refresh() {
   } catch {
     if (revision !== observed) return;
     state = null;
-    $('phase').textContent = 'Sin conexión con Karaflow. Comprueba la Wi‑Fi.';
+    $('phase').textContent = 'Sin conexión con KaraFlow. Comprueba la Wi‑Fi.';
     render();
   }
 }

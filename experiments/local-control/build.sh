@@ -26,5 +26,19 @@ fi
 ./autogen.sh > build.log 2>&1
 PKG_CONFIG_PATH=/opt/homebrew/opt/sqlite/lib/pkgconfig ./configure --without-opencv --without-portaudio >> build.log 2>&1
 make macos-standalone-app >> build.log 2>&1
-codesign --verify --deep --strict "UltraStar Deluxe.app"
-echo "$dest/UltraStar Deluxe.app/Contents/MacOS/ultrastardx"
+if [ "${2:-control}" = control ]; then
+  cp "$here/art/brand/karaflow.icns" "UltraStar Deluxe.app/Contents/Resources/ultrastardx.icns"
+  if [ -d "UltraStar Deluxe.app/Contents/Resources/icons" ]; then
+    cp "$here/art/brand/ultrastardx-icon.png" "UltraStar Deluxe.app/Contents/Resources/icons/ultrastardx-icon.png"
+  fi
+  plutil -replace CFBundleDisplayName -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"
+  plutil -replace CFBundleName -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"
+  plutil -replace CFBundleGetInfoString -string "KaraFlow" "UltraStar Deluxe.app/Contents/Info.plist"
+  mv "UltraStar Deluxe.app" "KaraFlow.app"
+  codesign --force --deep --sign - "KaraFlow.app" >> build.log 2>&1
+  codesign --verify --deep --strict "KaraFlow.app"
+  echo "$dest/KaraFlow.app/Contents/MacOS/ultrastardx"
+else
+  codesign --verify --deep --strict "UltraStar Deluxe.app"
+  echo "$dest/UltraStar Deluxe.app/Contents/MacOS/ultrastardx"
+fi

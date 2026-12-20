@@ -98,6 +98,8 @@ pub fn router(site: Site) -> Router {
         .route("/guest.css", get(asset))
         .route("/host-mobile.js", get(asset))
         .route("/host-mobile.css", get(asset))
+        .route("/favicon.png", get(asset))
+        .route("/apple-touch-icon.png", get(asset))
         .route("/api/status", get(get_api))
         .route("/api/catalog", get(get_api))
         .route("/api/suggestions", get(get_api).post(post_api))
@@ -133,7 +135,8 @@ async fn validate(State(site): State<Site>, request: Request, next: Next) -> Res
         respond(code(400, "invalid-host"))
     } else if let Some(secret) = &site.remote_token {
         match request.uri().path() {
-            "/" | "/host-mobile.js" | "/host-mobile.css" => next.run(request).await,
+            "/" | "/host-mobile.js" | "/host-mobile.css" | "/favicon.png"
+            | "/apple-touch-icon.png" => next.run(request).await,
             "/api/status" | "/api/session/navigate" | "/api/queue/start" => {
                 if bearer(request.headers())
                     .is_some_and(|token| bool::from(token.as_bytes().ct_eq(secret.as_bytes())))
@@ -210,6 +213,8 @@ async fn asset(State(site): State<Site>, request: Request) -> Response {
         "/guest.css" if !site.host => {
             ("text/css; charset=utf-8", include_bytes!("../../guest.css"))
         }
+        "/favicon.png" => ("image/png", include_bytes!("../../favicon.png")),
+        "/apple-touch-icon.png" => ("image/png", include_bytes!("../../apple-touch-icon.png")),
         _ => match [
             site.qr.as_deref(),
             site.private_invite
