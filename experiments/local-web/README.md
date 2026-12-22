@@ -12,9 +12,9 @@ Desde la `0.3.6-dev`, la copia aislada de USDX incorpora interfaz oscura propia 
 
 Durante una partida, el panel del anfitrión permite **Saltar y continuar** o **Cancelar**. El salto programa un único avance para la primera petición vigente, incluso si el anfitrión tiene desactivado el avance automático general. Los diez segundos empiezan cuando USDX ya está en la sala. Allí se muestran el número de segundos y la barra de progreso. Cancelar desde el panel o pulsar Escape en USDX cierra el turno y deja la cola en espera. La preferencia general de avance se conserva.
 
-A partir de `0.3.3-dev`, con el avance automático activado, una petición que llega a la sala con la cola vacía inicia la cuenta atrás de diez segundos. También se admite una petición durante los marcadores de un turno finalizado o saltado, con la cuenta atrás a partir de la llegada a la sala. Si el turno anterior se canceló, el anfitrión puede reanudar la cola desde el panel.
+A partir de `0.3.3-dev`, con el avance automático activado, una petición que llega a la sala con la cola vacía inicia una cuenta atrás de tres segundos. También se admite una petición durante los marcadores de un turno finalizado o saltado, con una cuenta atrás de diez segundos a partir de la llegada a la sala. Si el turno anterior se canceló, el anfitrión puede reanudar la cola desde el panel.
 
-Desde la `0.3.4-dev`, la sala vacía reproduce fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción y muestra el título y el artista. Usa el punto de preescucha de la canción si existe y la mitad del tramo reproducible en los demás casos. Axum publica `queueEmpty` en la proyección de la sala. USDX usa ese valor para detener la música de fondo en cuanto entra una petición, con independencia del avance automático.
+Desde la `0.3.4-dev`, la sala vacía reproduce fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción y muestra el título y el artista. Usa el punto de preescucha de la canción si existe y la mitad del tramo reproducible en los demás casos. Axum publica el estado de la cola y de la cuenta atrás. USDX reproduce música de fondo mientras la cola está vacía o hay una cuenta atrás activa.
 
 El anfitrión envía `POST /api/run/stop` con `instance`, `runId` y la acción `skip` o `cancel`. El adaptador valida la partida en el hilo del motor y conserva la primera causa de cierre. Axum espera el cierre de esa misma partida antes de programar cualquier avance. Reenviar la orden para una partida que ya cerró con esa causa confirma el cierre.
 
@@ -55,7 +55,7 @@ python3 -Bu experiments/local-control/control.py launch "$exe" \
   --songs "$HOME/Music/UltraStar Deluxe"
 ```
 
-El lanzador clona la biblioteca en el perfil temporal. En este Mac, APFS comparte los bloques de los archivos hasta que hay escrituras. La biblioteca y el perfil habituales permanecen intactos. En modo de catálogo real se usa CoreAudio. La configuración inicial asigna los canales 1 y 2 de la UMC204HD a los jugadores. Si usas otra entrada, indica su nombre con `--input-device`. Para pruebas sin altavoces ni micrófonos añade `--disk-audio`.
+USDX lee la biblioteca directamente desde la carpeta indicada con `--songs`. La configuración se guarda en un perfil temporal aparte. En modo de catálogo real se usa CoreAudio. La configuración inicial asigna los canales 1 y 2 de la UMC204HD a los jugadores. Si usas otra entrada, indica su nombre con `--input-device`. Para pruebas sin altavoces ni micrófonos añade `--disk-audio`.
 
 En una segunda terminal inicia el servidor con el directorio que imprime el lanzador y la IP privada del Mac. Después abre [el panel del anfitrión](http://127.0.0.1:8765/) en el Mac y escanea su QR desde el móvil.
 
@@ -124,7 +124,7 @@ Requiere recompilar la copia aislada con el adaptador actualizado. En el panel d
 
 ## Pruebas
 
-Para comprobar el avance automático en pocos segundos, añade `--short-fixtures` al comando `launch` de la sesión sintética. Las dos pistas duran tres segundos y se mantienen los marcadores unos cinco segundos y la sala espera diez segundos entre turnos automáticos. Tras vaciarse la cola, pide una canción nueva y confirma que se puede iniciar directamente desde la sala. Evita la captura integrada de USDX durante esta comprobación, porque abre un aviso modal que bloquea los inicios.
+Para comprobar el avance automático en pocos segundos, añade `--short-fixtures` al comando `launch` de la sesión sintética. Las dos pistas duran tres segundos y se mantienen los marcadores unos cinco segundos y la sala espera diez segundos entre turnos automáticos. Tras vaciarse la cola, pide una canción nueva y confirma que arranca tras tres segundos y que la música de fondo sigue sonando hasta el inicio del turno. Evita la captura integrada de USDX durante esta comprobación, porque abre un aviso modal que bloquea los inicios.
 
 ```sh
 python3 -B experiments/local-web/test_server.py -v

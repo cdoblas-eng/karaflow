@@ -13,7 +13,7 @@ procedure LocalEnd(const Reason: ShortString);
 
 implementation
 
-uses SysUtils, fpjson, ULocalLobby, ULocalWire, UGraphic, UDisplay, USong, USongs, UIni, UNote,
+uses SysUtils, fgl, fpjson, ULocalLobby, ULocalWire, UGraphic, UDisplay, USong, USongs, UIni, UNote,
   UPlaylist, UMusic;
 
 type
@@ -22,6 +22,7 @@ type
     Path: UTF8String;
     Song: TSong;
   end;
+  TTrackIDs = TFPGMap<UTF8String, TKey>;
 
 var
   Enabled, Started, RealCatalog: boolean;
@@ -49,26 +50,38 @@ end;
 procedure BuildCatalog;
 var
   Projection: TJSONArray;
+  PreviousIDs: TTrackIDs;
   Item: TJSONObject;
   Song: TSong;
-  I: integer;
+  I, Match: integer;
   Revision: TKey;
 begin
   State.First := 'catalog';
   State.Second := '-';
   CatalogPayload := '';
-  SetLength(Tracks, 0);
   Revision := NewID;
-  if (Revision = '-') or (Songs.SongList.Count > MaxCatalogSongs) then Exit;
+  if (Revision = '-') or (Songs.SongList.Count > MaxCatalogSongs) then
+  begin
+    SetLength(Tracks, 0);
+    Exit;
+  end;
 
+  PreviousIDs := TTrackIDs.Create;
   Projection := TJSONArray.Create;
   try
+    PreviousIDs.Sorted := true;
+    for I := 0 to High(Tracks) do
+      PreviousIDs.Add(Tracks[I].Path, Tracks[I].ID);
     SetLength(Tracks, Songs.SongList.Count);
     for I := 0 to High(Tracks) do
     begin
       Song := TSong(Songs.SongList[I]);
       Tracks[I].Song := Song;
-      Tracks[I].ID := NewID;
+      Tracks[I].Path := Song.Path.Append(Song.FileName).ToUTF8;
+      if PreviousIDs.Find(Tracks[I].Path, Match) then
+        Tracks[I].ID := PreviousIDs.Data[Match]
+      else
+        Tracks[I].ID := NewID;
       if Tracks[I].ID = '-' then
       begin
         SetLength(Tracks, 0);
@@ -96,6 +109,7 @@ begin
     State.Second := Revision;
   finally
     Projection.Free;
+    PreviousIDs.Free;
   end;
 end;
 
@@ -275,12 +289,12 @@ begin
   Started := false;
 end;
 
-procedure StopRun(Run: integer; const Cause: TKey);
+procedure ControlRun(Run: integer; const Action: TKey);
 begin
   Reply.Run := 0;
   if State.LastRun = Run then
   begin
-    if State.Cause = Cause then
+    if State.Cause = Action then
     begin
       Reply.Code := 'stopped';
       Reply.Run := Run;
@@ -294,7 +308,17 @@ begin
   if not Started or not Unobstructed or (Display.CurrentScreen <> @ScreenSing) or
      ScreenSing.FadeOut then Exit;
 
-  LocalEnd(Cause);
+  if (Action = 'pause') or (Action = 'resume') then
+  begin
+    if (State.Phase <> 'playing') and (State.Phase <> 'paused') then Exit;
+    if ScreenSing.Paused <> (Action = 'pause') then ScreenSing.Pause;
+    if ScreenSing.Paused then State.Phase := 'paused'
+    else State.Phase := 'playing';
+    Reply.Code := State.Phase;
+    Reply.Run := Run;
+    Exit;
+  end;
+  LocalEnd(Action);
   ScreenSing.Finish;
   Reply.Code := 'stopped';
   Reply.Run := Run;
@@ -331,6 +355,19 @@ begin
   Reply.Code := 'navigated';
 end;
 
+procedure QueueCatalogReload;
+begin
+  Reply.Run := 0;
+  Reply.Code := 'not-ready';
+  if not RealCatalog or (State.Run <> 0) or not Unobstructed then Exit;
+  if not ((Display.CurrentScreen = @ScreenMain) or
+    ((InLobby or (Display.CurrentScreen = @ScreenSong)) and
+    ScreenSong.CanReloadSongs and not ScreenSongMenu.Visible and
+    not ScreenSongJumpto.Visible)) then Exit;
+  RequestSongReload;
+  Reply.Code := 'reload-queued';
+end;
+
 procedure LocalTick;
 var Command: TCommand;
 begin
@@ -353,15 +390,19 @@ begin
   end
   else if Started then
   begin
-    State.PositionMS := Round(AudioPlayback.Position * 1000);
     if ScreenSing.Paused then State.Phase := 'paused'
-    else if State.PositionMS > InitialPosition then State.Phase := 'playing'
-    else State.Phase := 'loading';
+    else
+    begin
+      State.PositionMS := Round(AudioPlayback.Position * 1000);
+      if State.PositionMS > InitialPosition then State.Phase := 'playing'
+      else State.Phase := 'loading';
+    end;
   end;
   if TakeCommand(Command) then
   begin
-    if Command.Navigation <> '' then Navigate(Command.Navigation)
-    else if Command.StopRun > 0 then StopRun(Command.StopRun, Command.StopCause)
+    if Command.Navigation = 'reload' then QueueCatalogReload
+    else if Command.Navigation <> '' then Navigate(Command.Navigation)
+    else if Command.StopRun > 0 then ControlRun(Command.StopRun, Command.StopCause)
     else if Command.ReturnRun > 0 then ReturnToSelector(Command.ReturnRun)
     else Start(Command);
   end;

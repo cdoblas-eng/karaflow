@@ -133,11 +133,22 @@ def run(binary, address):
                 assert call(remote, '/api/status', token=invite)[0] == 401
                 assert 'hostMobileUrl' not in call(remote, '/api/status', token=remote_token)[1]
                 assert 'inviteUrl' not in call(remote, '/api/status', token=remote_token)[1]
-                assert call(remote, '/api/autoplay', {'enabled': True}, remote_token)[0] == 404
+                assert call(remote, '/api/autoplay', {'enabled': True})[0] == 401
+                assert call(remote, '/api/autoplay', {'enabled': True}, remote_token)[1]['enabled']
+                assert not call(remote, '/api/autoplay', {'enabled': False}, remote_token)[1]['enabled']
+                assert call(remote, '/api/catalog')[0] == 401
+                assert len(call(remote, '/api/catalog', token=remote_token)[1]['songs']) == 8
                 assert call(host, state['inviteQr'])[1].startswith(b'\x89PNG\r\n\x1a\n')
                 assert call(guest, state['inviteQr'])[0] == 404
                 assert call(guest, '/api/catalog')[0] == 401
                 token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                mobile_order = {'requestId': 'mobile-test', 'instance': state['instance'], 'songId': 'v7'}
+                assert call(guest, '/api/queue/add', mobile_order, token)[0] == 403
+                added = call(remote, '/api/queue/add', mobile_order, remote_token)
+                assert added[0] == 201
+                removal = {'turnId': added[1]['turn']['id']}
+                assert call(guest, '/api/queue/remove', removal, token)[0] == 403
+                assert call(remote, '/api/queue/remove', removal, remote_token)[1]['code'] == 'discarded'
                 navigation = {'action': 'lobby', 'instance': state['instance']}
                 assert call(guest, '/api/session/navigate', navigation, token)[0] == 403
                 assert call(remote, '/api/session/navigate', navigation, token)[0] == 401
@@ -230,12 +241,44 @@ def run(binary, address):
                 existing_starts = len(wire.starts)
                 order = {'instance': before['instance'], 'requestId': 'late-request', 'songId': 'v2'}
                 new_turn = call(guest, '/api/queue', order, token)[1]['turn']['id']
-                wait_until(lobby_snapshot, lambda snapshot: snapshot.get('queueEmpty') is False)
-                countdown = wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
+                countdown = wait_until(status, lambda state: state['autoplay']['seconds'] == 3)
                 assert countdown['queue'][0]['id'] == new_turn and countdown['active'] is None
                 assert len(wire.starts) == existing_starts
-                now_playing = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                projected = wait_until(lobby_snapshot, lambda snapshot: snapshot.get('countdown', -1) > 0)
+                assert projected['queueEmpty'] is False
+                assert 1 <= projected['countdown'] <= projected['countdownTotal'] == 3
+                now_playing = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing')
                 assert now_playing['queue'][0]['id'] == new_turn and len(wire.starts) == existing_starts + 1
+
+            wire.catalog = json.dumps([
+                dict(rows[0], id=f'limit-{index}', title=f'Canción {index}')
+                for index in range(31)
+            ]).encode()
+            with web(binary, profile, address) as host:
+                initial = status()
+                remote, remote_token = initial['hostMobileUrl'].split('/#')
+                guest, invite = initial['inviteUrl'].split('/#')
+                guest_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                turns = []
+                for index in range(31):
+                    order = {'instance': initial['instance'], 'requestId': f'reorder-{index}',
+                             'songId': f'limit-{index}'}
+                    result, data = call(remote, '/api/queue/add', order, remote_token)
+                    if index < 30:
+                        assert result == 201
+                        turns.append(data['turn']['id'])
+                    else:
+                        assert (result, data['code']) == (429, 'queue-limit')
+                move = {'firstId': turns[1], 'secondId': turns[0]}
+                assert call(guest, '/api/queue/reorder', move, guest_token)[0] == 403
+                assert call(remote, '/api/queue/reorder', move, guest_token)[0] == 401
+                assert call(remote, '/api/queue/reorder', {**move, 'secondId': turns[3]}, remote_token)[0] == 409
+                assert call(remote, '/api/autoplay', {'enabled': True}, remote_token)[0] == 200
+                assert call(remote, '/api/queue/reorder', move, remote_token)[1]['code'] == 'reordered'
+                assert call(remote, '/api/queue/reorder', move, remote_token)[1]['code'] == 'reordered'
+                state = status()
+                assert [turn['id'] for turn in state['queue']] == [turns[1], turns[0], *turns[2:]]
+                assert state['autoplay']['next']['id'] == 'limit-1'
 
 
 if __name__ == '__main__':

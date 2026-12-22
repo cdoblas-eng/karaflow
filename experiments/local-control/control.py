@@ -4,14 +4,11 @@
 
 """USDX milestone 1: disposable launcher and one local client (Python 3)."""
 import argparse
-import ctypes
-import errno
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import socket
 import subprocess
 import tempfile
@@ -75,24 +72,17 @@ def disk_microphone(root):
                     '-f', 's16le', root / 'mic.raw'], check=True)
 
 
-def clone_songs(source, root):
-    source = source.expanduser().resolve(strict=True)
-    if not source.is_dir() or source in root.parents:
-        raise ValueError('Indica la carpeta de canciones de USDX')
-    target = root / 'Music/UltraStar Deluxe'
-    target.parent.mkdir()
-    # APFS duplicates the library without copying media blocks on this Mac.
-    clone = ctypes.CDLL(None, use_errno=True).clonefile
-    clone.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
-    if clone(os.fsencode(source), os.fsencode(target), 0):
-        error = ctypes.get_errno()
-        if error not in (errno.ENOTSUP, errno.EXDEV):
-            raise OSError(error, os.strerror(error), str(source))
-        shutil.copytree(source, target, symlinks=True)
-
-
 def launch(binary, parent, baseline=False, songs=None,
            input_device='UMC204HD 192k', disk_audio=False, short_fixtures=False, debug=True):
+    executable = [str(binary.resolve())]
+    if debug:
+        executable.append('-debug')
+    if songs:
+        songs = songs.expanduser().resolve(strict=True)
+        if not songs.is_dir():
+            raise ValueError('Indica la carpeta de canciones de USDX')
+        executable += ['-songpath', str(songs)]
+
     root = Path(tempfile.mkdtemp(prefix='usdx-', dir=parent)).resolve()
     print(root, flush=True)
     env = dict(os.environ, HOME=str(root))
@@ -100,7 +90,6 @@ def launch(binary, parent, baseline=False, songs=None,
                 'SDL_AUDIO_DISK_INPUT_FILE', 'SDL_AUDIO_DISK_OUTPUT_FILE', 'SDL_AUDIO_CHANNELS'):
         env.pop(key, None)
     if songs:
-        clone_songs(songs, root)
         configure(root, 'System audio recording device' if disk_audio else input_device,
                   1 if disk_audio else 2)
         if disk_audio:
@@ -124,7 +113,6 @@ def launch(binary, parent, baseline=False, songs=None,
             fds = (listener.fileno(),)
             env.update(KARAFLOW_FD=str(fds[0]), KARAFLOW_TOKEN=token,
                        KARAFLOW_LOBBY_DIR=str(root))
-        executable = [str(binary.resolve())] + (['-debug'] if debug else [])
         game = subprocess.Popen(executable, env=env, cwd=root,
                                 pass_fds=fds, stdout=log, stderr=subprocess.STDOUT)
         if not baseline:
@@ -213,7 +201,7 @@ def main():
     parser.add_argument('action', choices=['launch', 'baseline', 'status', 'start', 'watch'])
     parser.add_argument('path', type=Path, help='Ejecutable para lanzar, directorio de sesión para conectar')
     parser.add_argument('args', nargs='*')
-    parser.add_argument('--songs', type=Path, help='Carpeta de canciones que se clonará al perfil aislado')
+    parser.add_argument('--songs', type=Path, help='Carpeta de canciones que usará directamente USDX')
     parser.add_argument('--input-device', default='UMC204HD 192k', help='Nombre de entrada para el catálogo real')
     parser.add_argument('--disk-audio', action='store_true', help='Usar audio sintético con el catálogo real')
     parser.add_argument('--short-fixtures', action='store_true',

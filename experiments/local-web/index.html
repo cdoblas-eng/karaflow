@@ -13,6 +13,7 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/catalog.js"></script>
+  <script defer src="/song-sources.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -21,7 +22,8 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
       <p class="label">KARAFLOW</p>
       <h1>Control local</h1>
       <p id="phase" role="status">Conectando con KaraFlow…</p>
-      <a href="#suggestions-title">Revisar sugerencias</a>
+      <a id="open-song-sources" href="#song-sources-title" hidden>Añadir canciones</a>
+      <a id="open-suggestions" href="#suggestions-title">Revisar sugerencias</a>
     </header>
     <section id="host-mobile-invite" aria-labelledby="host-mobile-title" hidden>
       <details>
@@ -77,8 +79,31 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
       <ul id="catalog"></ul>
       <p id="empty">Esperando el catálogo de KaraFlow.</p>
     </section>
+    <section id="song-sources" aria-labelledby="song-sources-title" hidden>
+      <h2 id="song-sources-title" tabindex="-1">Añadir canciones</h2>
+      <form id="song-source-search">
+        <div class="catalog-filters">
+          <label for="song-source">Repositorio
+            <select id="song-source"></select>
+          </label>
+          <label for="song-source-query">Título o artista
+            <input id="song-source-query" type="search" maxlength="96">
+          </label>
+          <button type="submit">Buscar</button>
+        </div>
+      </form>
+      <ul id="song-source-results"></ul>
+      <div class="suggestion-tools">
+        <a href="https://ultrastar-es.org/es/canciones" target="_blank" rel="noopener noreferrer">Abrir UltraStar España</a>
+        <button id="song-source-import" type="button">Importar carpeta descargada</button>
+        <button id="song-source-reload" type="button">Recargar biblioteca</button>
+      </div>
+      <p class="helper">Para usar UltraStar España, inicia sesión en su web y descarga la canción. Luego selecciona la carpeta que contiene el TXT y el audio.</p>
+      <p id="song-source-notice" role="status"></p>
+      <p id="song-source-progress" role="status"></p>
+    </section>
     <section aria-labelledby="queue-title">
-      <h2 id="queue-title">Cola de invitados</h2>
+      <h2 id="queue-title">Cola de canciones</h2>
       <label class="auto-option">
         <input id="autoplay" type="checkbox">
         Iniciar el siguiente turno automáticamente
@@ -93,6 +118,7 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
       <h2 id="run-title">Partida</h2>
       <p id="active">Ninguna partida activa.</p>
       <div id="run-controls" class="run-controls" hidden>
+        <button id="pause-run" type="button">Pausar</button>
         <button id="skip-run" type="button">Saltar y continuar</button>
         <button id="cancel-run" class="secondary-button" type="button">Cancelar</button>
       </div>
@@ -108,6 +134,7 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
             <option value="">Todas</option>
             <option value="pending">Pendientes</option>
             <option value="shortlisted">Para incorporar</option>
+            <option value="installed">Descargadas</option>
             <option value="dismissed">Descartadas</option>
           </select>
         </label>

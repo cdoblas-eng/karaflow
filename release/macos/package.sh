@@ -59,6 +59,7 @@ cp "$root/LICENCIAS.md" "$destination/"
 cp "$root/experiments/local-control/art/avatars/README.md" "$destination/AVATARES.md"
 cp -R "$root/licenses" "$destination/"
 cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
+cp "$root/experiments/local-web/song_sources.py" "$destination/lib/"
 git -C "$upstream" show "$revision:LICENSE" > "$destination/LICENSE-USDX.txt"
 git -C "$upstream" show "$revision:COPYRIGHT.txt" > "$destination/COPYRIGHT-USDX.txt"
 

@@ -35,6 +35,7 @@ Líneas ASCII de hasta 160 bytes antes de LF. El primer mensaje debe ser `auth <
 - `accepted N` significa transición solicitada. El cliente observa `loading`, `playing` al avanzar el reloj o `paused`. Fuera de una partida controlada se informa de la disponibilidad del selector mediante `ready` o `unavailable`. Una partida iniciada a mano no recibe runId.
 - El mismo requestId con el mismo ID recupera N. Cambiar la canción devuelve `conflict`. Otro inicio mientras se canta devuelve `busy`. Se rechazan identificadores caducados y estados incompatibles. Al alcanzar 64 inicios se devuelve `limit` hasta reiniciar, conservando el historial de reintentos.
 - El cliente conectado recibe `ended N natural|cancelled|error|unknown`. La última causa se conserva en status. No se repiten eventos al reconectar. No hay garantía de entrega al cerrar el proceso o perder la conexión.
+- En modo de catálogo real, `reload` devuelve `reload-queued 0` si la recarga puede ejecutarse desde el menú principal, el selector normal o la sala. El motor publica una revisión nueva al terminar y conserva el ID de cada variante que mantiene la misma ruta de TXT. El servidor espera si hay una partida o un avance automático pendiente. El modo de prueba con dos pistas conserva el comportamiento anterior de F5.
 
 ## Repetición de las pruebas
 

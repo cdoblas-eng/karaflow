@@ -6,6 +6,7 @@ mod catalog;
 mod engine;
 mod http;
 mod room;
+mod song_sources;
 mod suggestions;
 
 use clap::Parser;
@@ -36,8 +37,20 @@ struct Args {
     guest_port: u16,
     #[arg(long, requires = "guest_address")]
     remote_host: bool,
+    #[arg(long, conflicts_with = "guest_address")]
+    public_guest_host: Option<String>,
+    #[arg(long, requires = "public_guest_host")]
+    public_remote_port: Option<u16>,
     #[arg(long)]
     suggestions_db: Option<PathBuf>,
+    #[arg(long, requires_all = ["song_worker", "song_python"])]
+    song_library: Option<PathBuf>,
+    #[arg(long, requires = "song_library")]
+    song_worker: Option<PathBuf>,
+    #[arg(long, requires = "song_library")]
+    song_python: Option<PathBuf>,
+    #[arg(long, requires = "song_library")]
+    song_repository: Vec<String>,
 }
 
 #[tokio::main]
@@ -58,34 +71,71 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Some(TcpListener::bind((address, args.guest_port)).await?)
+    } else if args.public_guest_host.is_some() {
+        Some(TcpListener::bind((Ipv4Addr::LOCALHOST, args.guest_port)).await?)
     } else {
         None
     };
     let host = TcpListener::bind((Ipv4Addr::LOCALHOST, args.port)).await?;
-    let mobile = if let Some(address) = args.guest_address.filter(|_| args.remote_host) {
-        let listener = TcpListener::bind((address, 0)).await?;
-        let authority = listener.local_addr()?.to_string();
+    let mobile_tcp = args
+        .guest_address
+        .filter(|_| args.remote_host)
+        .map(|address| (address, 0))
+        .or(args
+            .public_remote_port
+            .map(|port| (Ipv4Addr::LOCALHOST, port)));
+    let mobile = if let Some(endpoint) = mobile_tcp {
+        let listener = TcpListener::bind(endpoint).await?;
+        let https = args.public_remote_port.is_some();
+        let authority = if https {
+            args.public_guest_host.clone().unwrap()
+        } else {
+            listener.local_addr()?.to_string()
+        };
         let token = room::token();
-        let url = format!("http://{authority}/#{token}");
+        let url = if https {
+            format!("https://{authority}/anfitrion/#{token}")
+        } else {
+            format!("http://{authority}/#{token}")
+        };
         let invite = Arc::new(http::PrivateInvite {
             qr: qr_image(&url).ok(),
             url,
         });
-        Some((listener, authority, Arc::<str>::from(token), invite))
+        Some((listener, authority, https, Arc::<str>::from(token), invite))
     } else {
         None
     };
-    let guest_authority = guest
+    let guest_address = guest
         .as_ref()
         .map(|listener| listener.local_addr().map(|addr| addr.to_string()))
         .transpose()?;
+    let guest_authority = args.public_guest_host.clone().or(guest_address);
+    if let Some(name) = &args.public_guest_host
+        && (name.len() > 253
+            || !name.contains('.')
+            || name.split('.').any(|label| {
+                label.is_empty()
+                    || label.len() > 63
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            }))
+    {
+        return Err(
+            io::Error::other("--public-guest-host debe ser un nombre DNS en minúsculas").into(),
+        );
+    }
+    let public = args.public_guest_host.is_some();
     let authority = host.local_addr()?.to_string();
     let engine = engine::Engine::new(args.profile.clone());
     let room = room::Room::new(
         engine,
         guest_authority
             .as_ref()
-            .map(|addr| format!("http://{addr}")),
+            .map(|addr| format!("{}://{addr}", if public { "https" } else { "http" })),
     );
     let qr = room
         .invite_url()
@@ -97,23 +147,37 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         None => suggestions::Store::default_path()?,
     };
     let suggestions = Arc::new(suggestions::Store::open(suggestions_path)?);
+    let song_sources = args.song_library.map(|library| {
+        Arc::new(song_sources::Sources {
+            python: args.song_python.unwrap(),
+            script: args.song_worker.unwrap(),
+            profile: args.profile.clone(),
+            library,
+            repositories: args.song_repository,
+            operation: Mutex::new(()),
+        })
+    });
     let site = http::Site {
         host: true,
         authority: authority.clone(),
+        https: false,
         room: room.clone(),
         qr: qr.clone(),
         suggestions,
+        song_sources,
         remote_token: None,
-        private_invite: mobile.as_ref().map(|(_, _, _, invite)| invite.clone()),
+        private_invite: mobile.as_ref().map(|(_, _, _, _, invite)| invite.clone()),
     };
+    let private_invite = site.private_invite.clone();
     let (stop, watch) = watch::channel(false);
     let mut servers = tokio::task::JoinSet::new();
     servers.spawn(serve(host, site.clone(), watch.clone()));
-    if let Some((listener, authority, token, _)) = mobile {
+    if let Some((listener, authority, https, token, _)) = mobile {
         servers.spawn(serve(
             listener,
             http::Site {
                 authority,
+                https,
                 remote_token: Some(token),
                 qr: None,
                 private_invite: None,
@@ -128,6 +192,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             http::Site {
                 host: false,
                 authority,
+                https: public,
                 qr: None,
                 private_invite: None,
                 ..site
@@ -135,7 +200,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             watch.clone(),
         ));
     }
-    let publisher = tokio::spawn(publish(room, args.profile, qr, watch));
+    let publisher = tokio::spawn(publish(room, args.profile, qr, private_invite, watch));
     println!("http://{authority}");
     io::stdout().flush()?;
     tokio::select! {
@@ -164,6 +229,7 @@ async fn serve(
 struct Publisher {
     path: PathBuf,
     qr: Option<Arc<http::Qr>>,
+    private_invite: Option<Arc<http::PrivateInvite>>,
     owns: bool,
 }
 
@@ -177,13 +243,19 @@ impl Publisher {
             .as_ref()
             .map(|qr| qr.name.as_str())
             .unwrap_or_default();
-        if !self.owns
-            && let Some(qr) = &self.qr
-        {
-            atomic(&self.path, &qr.name, &qr.png)?;
+        let private_qr = self
+            .private_invite
+            .as_ref()
+            .and_then(|invite| invite.qr.as_ref());
+        if !self.owns {
+            for qr in [self.qr.as_deref(), private_qr].into_iter().flatten() {
+                atomic(&self.path, &qr.name, &qr.png)?;
+            }
         }
         self.owns = true;
-        let payload = serde_json::to_vec(&room.lobby(name))?;
+        let mut lobby = room.lobby(name);
+        lobby["hostQr"] = serde_json::json!(private_qr.map_or("", |qr| qr.name.as_str()));
+        let payload = serde_json::to_vec(&lobby)?;
         atomic(&self.path, "lobby.json", &payload)
     }
 }
@@ -195,6 +267,13 @@ impl Drop for Publisher {
             if let Some(qr) = &self.qr {
                 let _ = std::fs::remove_file(self.path.join(&qr.name));
             }
+            if let Some(qr) = self
+                .private_invite
+                .as_ref()
+                .and_then(|invite| invite.qr.as_ref())
+            {
+                let _ = std::fs::remove_file(self.path.join(&qr.name));
+            }
         }
     }
 }
@@ -203,11 +282,13 @@ async fn publish(
     room: Arc<Mutex<room::Room>>,
     profile: PathBuf,
     qr: Option<Arc<http::Qr>>,
+    private_invite: Option<Arc<http::PrivateInvite>>,
     mut stop: watch::Receiver<bool>,
 ) {
     let mut pub_state = Publisher {
         path: profile,
         qr,
+        private_invite,
         owns: false,
     };
     let mut last_publish = None::<Instant>;

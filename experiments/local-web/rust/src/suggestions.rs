@@ -27,6 +27,11 @@ pub struct Suggestion {
     artist: String,
 }
 
+pub struct Package {
+    pub source: String,
+    pub song: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Review {
@@ -43,6 +48,8 @@ struct Item {
     state: String,
     last_suggested: String,
     votes: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    downloadable: bool,
 }
 
 impl Store {
@@ -68,7 +75,11 @@ impl Store {
                 suggestion_id INTEGER NOT NULL REFERENCES suggestions(id),
                 guest_key TEXT NOT NULL, PRIMARY KEY (suggestion_id, guest_key)
             );
-            CREATE INDEX IF NOT EXISTS votes_by_guest ON votes(guest_key);",
+            CREATE INDEX IF NOT EXISTS votes_by_guest ON votes(guest_key);
+            CREATE TABLE IF NOT EXISTS suggestion_packages (
+                suggestion_id INTEGER PRIMARY KEY REFERENCES suggestions(id),
+                source TEXT NOT NULL, song TEXT NOT NULL
+            );",
         )?;
         Ok(store)
     }
@@ -86,10 +97,29 @@ impl Store {
     }
 
     pub fn add(&self, suggestion: Suggestion, guest: &str) -> rusqlite::Result<Reply> {
+        self.add_with_package(suggestion, guest, None)
+    }
+
+    pub fn request_package(
+        &self,
+        title: String,
+        artist: String,
+        package: Package,
+        guest: &str,
+    ) -> rusqlite::Result<Reply> {
+        self.add_with_package(Suggestion { title, artist }, guest, Some(package))
+    }
+
+    fn add_with_package(
+        &self,
+        suggestion: Suggestion,
+        guest: &str,
+        package: Option<Package>,
+    ) -> rusqlite::Result<Reply> {
         let normalize = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
         let title = normalize(suggestion.title);
         let artist = normalize(suggestion.artist);
-        let title_key = folded(&title);
+        let mut title_key = folded(&title);
         let artist_key = folded(&artist);
         if [(&title, &title_key), (&artist, &artist_key)]
             .iter()
@@ -98,6 +128,9 @@ impl Store {
             })
         {
             return Ok(code(400, "invalid-body"));
+        }
+        if let Some(package) = &package {
+            title_key.push_str(&format!("\u{1f}{}:{}", package.source, package.song));
         }
         let guest = hex::encode(Sha256::digest(guest));
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
@@ -146,6 +179,12 @@ impl Store {
             "INSERT INTO votes(suggestion_id, guest_key) VALUES (?, ?)",
             params![id, guest],
         )?;
+        if let Some(package) = package {
+            tx.execute(
+                "INSERT OR IGNORE INTO suggestion_packages VALUES (?, ?, ?)",
+                params![id, package.source, package.song],
+            )?;
+        }
         tx.commit()?;
         Ok(code(201, "suggested"))
     }
@@ -153,7 +192,8 @@ impl Store {
     pub fn list(&self) -> rusqlite::Result<Reply> {
         let db = self.connect()?;
         let mut query = db.prepare(
-            "SELECT s.id, s.title, s.artist, s.state, s.last_suggested, COUNT(*)
+            "SELECT s.id, s.title, s.artist, s.state, s.last_suggested, COUNT(*),
+                    EXISTS(SELECT 1 FROM suggestion_packages p WHERE p.suggestion_id = s.id)
              FROM suggestions s JOIN votes v ON v.suggestion_id = s.id
              GROUP BY s.id
              ORDER BY CASE s.state WHEN 'pending' THEN 0 WHEN 'shortlisted' THEN 1 ELSE 2 END,
@@ -168,10 +208,35 @@ impl Store {
                     state: row.get(3)?,
                     last_suggested: row.get(4)?,
                     votes: row.get(5)?,
+                    downloadable: row.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok((200, json!({"suggestions": items})))
+    }
+
+    pub fn package(&self, id: i64) -> rusqlite::Result<Option<Package>> {
+        self.connect()?
+            .query_row(
+                "SELECT p.source, p.song FROM suggestion_packages p JOIN suggestions s
+             ON s.id = p.suggestion_id WHERE s.id = ? AND s.state IN ('pending', 'shortlisted')",
+                [id],
+                |row| {
+                    Ok(Package {
+                        source: row.get(0)?,
+                        song: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    pub fn installed(&self, id: i64) -> rusqlite::Result<()> {
+        self.connect()?.execute(
+            "UPDATE suggestions SET state = 'installed' WHERE id = ?",
+            [id],
+        )?;
+        Ok(())
     }
 
     pub fn review(&self, review: Review) -> rusqlite::Result<Reply> {
@@ -184,7 +249,7 @@ impl Store {
             return Ok(code(400, "invalid-body"));
         }
         let rows = self.connect()?.execute(
-            "UPDATE suggestions SET state = ? WHERE id = ?",
+            "UPDATE suggestions SET state = ? WHERE id = ? AND state <> 'installed'",
             params![review.state, review.id],
         )?;
         Ok(if rows == 0 {

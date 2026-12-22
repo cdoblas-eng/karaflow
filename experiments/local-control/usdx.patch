@@ -1,23 +1,62 @@
 diff --git a/src/base/UGraphic.pas b/src/base/UGraphic.pas
-index d6fad65..17fe7a3 100644
+index d6fad65..e03482e 100644
 --- a/src/base/UGraphic.pas
 +++ b/src/base/UGraphic.pas
-@@ -317,6 +317,7 @@ implementation
- 
+@@ -317,6 +317,8 @@ implementation
+
  
  uses
 +  ULocalControl,
++  ULocalLobby,
    Classes,
    Math,
    UDisplay,
-@@ -1133,6 +1134,7 @@ procedure ReloadSongsIfRequested;
+@@ -1099,6 +1101,7 @@ end;
+ procedure ReloadSongsIfRequested;
+ var
+   FromSongScreen: boolean;
++  LobbyScreen: PMenu;
+   SongScreenState: TSongScreenState;
+ begin
+   if not SongReloadRequested or (Display = nil) then
+@@ -1111,14 +1114,18 @@ begin
+   SongReloadRequested := false;
+
+   FromSongScreen := (Display.CurrentScreen = @ScreenSong);
+-  if not (FromSongScreen or (Display.CurrentScreen = @ScreenMain)) then
++  LobbyScreen := nil;
++  if InLobby then LobbyScreen := Display.CurrentScreen;
++  if not (FromSongScreen or Assigned(LobbyScreen) or (Display.CurrentScreen = @ScreenMain)) then
+     Exit;
+
+   if FromSongScreen then
+   begin
+     SongScreenState := ScreenSong.SaveState;
+     ScreenSong.OnHide; // stops the music and video preview
+-  end;
++  end
++  else if Assigned(LobbyScreen) then
++    LobbyScreen^.OnHide;
+
+   Display.CurrentScreen := @ScreenLoading;
+   ScreenLoading.OnShow;
+@@ -1133,6 +1140,7 @@ begin
    // the playlists store indices into CatSongs
    if (PlaylistMan <> nil) then
      PlaylistMan.SongListReloaded;
 +  LocalReload;
- 
+
    ScreenLoading.OnHide;
- 
+
+@@ -1142,6 +1150,8 @@ begin
+     ShowScreenAfterSongReload(@ScreenSong);
+     ScreenSong.RestoreState(SongScreenState);
+   end
++  else if Assigned(LobbyScreen) then
++    ShowScreenAfterSongReload(LobbyScreen)
+   else
+     ShowScreenAfterSongReload(@ScreenMain);
+ end;
 diff --git a/src/base/UMain.pas b/src/base/UMain.pas
 index 17b604b..a949ade 100644
 --- a/src/base/UMain.pas

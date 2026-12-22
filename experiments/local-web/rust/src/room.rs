@@ -4,7 +4,7 @@
 
 use crate::{
     catalog::{self, Search, Song},
-    engine::{End, Engine, Navigation, Snapshot, Start, StopAction},
+    engine::{End, Engine, Navigation, RunAction, Snapshot, Start},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::{RngCore, rngs::OsRng};
@@ -16,6 +16,8 @@ use subtle::ConstantTimeEq;
 
 pub type Reply = (u16, Value);
 const LOBBY_WAIT: Duration = Duration::from_secs(10);
+const EMPTY_LOBBY_WAIT: Duration = Duration::from_secs(3);
+const MAX_QUEUED_TURNS: usize = 30;
 
 pub fn code(status: u16, error: &str) -> Reply {
     (status, json!({"code": error}))
@@ -50,6 +52,12 @@ struct Advance {
     end: Option<End>,
     expires: Instant,
     deadline: Option<Instant>,
+    wait: Duration,
+}
+
+struct CatalogReload {
+    requested_revision: Option<String>,
+    retry_at: Instant,
 }
 
 pub struct Room {
@@ -59,6 +67,7 @@ pub struct Room {
     invite: String,
     invite_url: Option<String>,
     guests: HashMap<String, Option<Instant>>,
+    last_song_request: HashMap<String, Instant>,
     requests: HashMap<(String, String), String>,
     turns: HashMap<String, Turn>,
     queue: VecDeque<String>,
@@ -67,6 +76,7 @@ pub struct Room {
     auto_enabled: bool,
     advance: Option<Advance>,
     auto_issue: Option<String>,
+    catalog_reload: Option<CatalogReload>,
 }
 
 impl Room {
@@ -80,6 +90,7 @@ impl Room {
             invite,
             invite_url,
             guests: HashMap::new(),
+            last_song_request: HashMap::new(),
             requests: HashMap::new(),
             turns: HashMap::new(),
             queue: VecDeque::new(),
@@ -88,6 +99,7 @@ impl Room {
             auto_enabled: false,
             advance: None,
             auto_issue: None,
+            catalog_reload: None,
         }
     }
 
@@ -109,6 +121,19 @@ impl Room {
 
     pub fn is_guest(&self, token: &str) -> bool {
         self.guests.contains_key(token)
+    }
+
+    pub fn allow_song_request(&mut self, guest: &str) -> bool {
+        let now = Instant::now();
+        if self
+            .last_song_request
+            .get(guest)
+            .is_some_and(|last| now.duration_since(*last) < Duration::from_secs(1))
+        {
+            return false;
+        }
+        self.last_song_request.insert(guest.to_owned(), now);
+        true
     }
 
     fn refresh(&mut self, force: bool) -> Option<Snapshot> {
@@ -190,7 +215,7 @@ impl Room {
         if let Some(end) = closed
             && (self.auto_enabled || end.cause == "skipped")
         {
-            self.arm_advance(state);
+            self.arm_advance(state, LOBBY_WAIT);
         }
     }
 
@@ -209,7 +234,7 @@ impl Room {
         self.auto_issue = reason.map(str::to_owned);
     }
 
-    fn arm_advance(&mut self, state: &Snapshot) {
+    fn arm_advance(&mut self, state: &Snapshot, wait: Duration) {
         let Some(head) = self.head().filter(|turn| turn.phase == "waiting") else {
             return;
         };
@@ -219,6 +244,7 @@ impl Room {
             end: state.last.clone(),
             expires: Instant::now() + Duration::from_secs(18),
             deadline: None,
+            wait,
         });
         self.auto_issue = None;
     }
@@ -232,13 +258,14 @@ impl Room {
                 && let Some(state) =
                     state.filter(|state| state.in_lobby() && state.active.is_none())
             {
-                self.arm_advance(&state);
+                self.arm_advance(&state, LOBBY_WAIT);
             }
         }
         (200, json!({"enabled": enabled}))
     }
 
     pub fn tick(&mut self) {
+        self.tick_catalog_reload();
         if self.advance.is_none()
             && !(self.auto_enabled
                 && (self.direct_run.is_some()
@@ -264,7 +291,7 @@ impl Room {
         let in_lobby = state.in_lobby();
         match plan.deadline {
             None if in_lobby => {
-                let deadline = now + LOBBY_WAIT;
+                let deadline = now + plan.wait;
                 plan.deadline = Some(deadline);
                 plan.expires = deadline + Duration::from_secs(3);
             }
@@ -278,6 +305,45 @@ impl Room {
                 }
             }
             _ => {}
+        }
+    }
+
+    pub fn schedule_catalog_reload(&mut self) {
+        self.catalog_reload = Some(CatalogReload {
+            requested_revision: None,
+            retry_at: Instant::now(),
+        });
+    }
+
+    fn tick_catalog_reload(&mut self) {
+        if self.catalog_reload.is_none() {
+            return;
+        }
+        let Some(state) = self.refresh(false) else {
+            return;
+        };
+        let Some(revision) = state.catalog_revision else {
+            return;
+        };
+        let reload = self.catalog_reload.as_mut().unwrap();
+        if reload
+            .requested_revision
+            .as_ref()
+            .is_some_and(|previous| *previous != revision)
+        {
+            self.catalog_reload = None;
+            return;
+        }
+        if self.advance.is_some()
+            || state.active.is_some()
+            || !matches!(state.phase.as_str(), "home" | "ready" | "unavailable")
+            || Instant::now() < reload.retry_at
+        {
+            return;
+        }
+        reload.retry_at = Instant::now() + Duration::from_secs(2);
+        if self.engine.request_reload(&state.instance).unwrap_or(false) {
+            reload.requested_revision = Some(revision);
         }
     }
 
@@ -315,11 +381,17 @@ impl Room {
                 .map(|id| &self.turns[id])
                 .collect::<Vec<_>>()
         );
+        if let Some(state) = &state
+            && let Some(run) = &state.active
+        {
+            data["activeSong"] = json!(state.catalog.iter().find(|song| song.id == run.song_id));
+        }
         data["lastTurn"] = json!(self.last_turn.as_ref().map(|id| &self.turns[id]));
         data["autoplay"] = json!({"enabled": self.auto_enabled, "seconds": self.seconds(),
             "next": self.advance.as_ref().and_then(|_| self.head()).map(|turn| &turn.song)});
         if host {
             data["autoplay"]["issue"] = json!(self.auto_issue);
+            data["catalogReloadPending"] = json!(self.catalog_reload.is_some());
             if let Some(url) = self.invite_url() {
                 data["inviteUrl"] = json!(url);
             }
@@ -337,8 +409,15 @@ impl Room {
         (200, page)
     }
 
-    pub fn enqueue(&mut self, guest: &str, request: &str, instance: &str, song: &str) -> Reply {
-        let key = (guest.to_owned(), request.to_owned());
+    pub fn enqueue(
+        &mut self,
+        guest: Option<&str>,
+        request: &str,
+        instance: &str,
+        song: &str,
+    ) -> Reply {
+        let owner = guest.unwrap_or_default();
+        let key = (owner.to_owned(), request.to_owned());
         if let Some(id) = self.requests.get(&key) {
             let turn = &self.turns[id];
             if turn.instance != instance || turn.song.id != song {
@@ -353,22 +432,25 @@ impl Room {
         }) {
             return (409, json!({"code": "already-queued", "turn": turn}));
         }
-        let Some(last) = self.guests.get_mut(guest) else {
-            return code(401, "guest-required");
-        };
-        if last.is_some_and(|sent| sent.elapsed() < Duration::from_millis(350)) {
-            return code(429, "slow-down");
-        }
-        *last = Some(Instant::now());
-        if self.requests.len() >= 128
-            || self.queue.len() >= 24
-            || self
+        if let Some(guest) = guest {
+            let Some(last) = self.guests.get_mut(guest) else {
+                return code(401, "guest-required");
+            };
+            if last.is_some_and(|sent| sent.elapsed() < Duration::from_millis(350)) {
+                return code(429, "slow-down");
+            }
+            *last = Some(Instant::now());
+            if self
                 .queue
                 .iter()
                 .filter(|id| self.turns[*id].guest == guest)
                 .count()
                 >= 4
-        {
+            {
+                return code(429, "queue-limit");
+            }
+        }
+        if self.requests.len() >= 128 || self.queue.len() >= MAX_QUEUED_TURNS {
             return code(429, "queue-limit");
         }
         let Some(state) = self.refresh(true) else {
@@ -393,7 +475,7 @@ impl Room {
         let id = hex::encode(secret::<16>());
         let turn = Turn {
             id: id.clone(),
-            guest: guest.to_owned(),
+            guest: owner.to_owned(),
             instance: instance.to_owned(),
             song: song.clone(),
             phase: "waiting".into(),
@@ -404,7 +486,12 @@ impl Room {
         self.requests.insert(key, id.clone());
         self.queue.push_back(id);
         if wake_lobby {
-            self.arm_advance(&state);
+            let wait = if state.in_lobby() {
+                EMPTY_LOBBY_WAIT
+            } else {
+                LOBBY_WAIT
+            };
+            self.arm_advance(&state, wait);
         }
         (201, response)
     }
@@ -475,11 +562,16 @@ impl Room {
         start_reply(start)
     }
 
-    pub fn stop(&mut self, run_id: u64, instance: &str, action: StopAction) -> Reply {
-        let result = self.engine.stop(run_id, instance, action);
+    pub fn control_run(&mut self, run_id: u64, instance: &str, action: RunAction) -> Reply {
+        let result = self.engine.control_run(run_id, instance, action);
         self.last_read = None;
         match result {
-            Ok(stop) => start_reply(stop),
+            Ok(stop) => {
+                if matches!(action, RunAction::Skip) && stop.code == "stopped" {
+                    self.refresh(true);
+                }
+                start_reply(stop)
+            }
             Err(_) => code(503, "stop-unconfirmed"),
         }
     }
@@ -505,6 +597,57 @@ impl Room {
         code(200, "discarded")
     }
 
+    pub fn remove(&mut self, id: &str) -> Reply {
+        let state = self.refresh(false);
+        let Some(turn) = self.turns.get_mut(id) else {
+            return code(404, "not-found");
+        };
+        if turn.phase == "discarded" {
+            return code(200, "discarded");
+        }
+        if !matches!(turn.phase.as_str(), "waiting" | "stale") {
+            return code(409, "turn-in-progress");
+        }
+        turn.phase = "discarded".into();
+        self.queue.retain(|entry| entry != id);
+        if let Some(plan) = self.advance.take_if(|plan| plan.turn == id) {
+            self.stop_advance(None);
+            if let Some(state) = state {
+                self.arm_advance(&state, plan.wait);
+            }
+        }
+        code(200, "discarded")
+    }
+
+    pub fn reorder(&mut self, first: &str, second: &str) -> Reply {
+        let state = self.refresh(false);
+        let Some(first_index) = self.queue.iter().position(|id| id == first) else {
+            return code(404, "not-found");
+        };
+        let Some(second_index) = self.queue.iter().position(|id| id == second) else {
+            return code(404, "not-found");
+        };
+        if self.turns[first].phase != "waiting" || self.turns[second].phase != "waiting" {
+            return code(409, "turn-in-progress");
+        }
+        if first_index + 1 == second_index {
+            return code(200, "reordered");
+        }
+        if second_index + 1 != first_index {
+            return code(409, "queue-changed");
+        }
+        self.queue.swap(first_index, second_index);
+        if second_index == 0
+            && let Some(plan) = self.advance.take()
+        {
+            self.stop_advance(None);
+            if let Some(state) = state {
+                self.arm_advance(&state, plan.wait);
+            }
+        }
+        code(200, "reordered")
+    }
+
     pub fn lobby(&mut self, qr: &str) -> Value {
         let state = self.refresh(false);
         let rows: Vec<_> = self
@@ -527,12 +670,13 @@ impl Room {
             .map(|last| last.run_id)
             .unwrap_or_default();
         let seconds = self.seconds().map(|seconds| seconds as i64).unwrap_or(-1);
+        let total = self.advance.as_ref().map_or(LOBBY_WAIT, |plan| plan.wait);
         let until = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs()
             + 6;
-        json!({"countdown": seconds, "until": until, "idleRun": idle, "online": state.is_some(),
+        json!({"countdown": seconds, "countdownTotal": total.as_secs(), "until": until, "idleRun": idle, "online": state.is_some(),
                "queueEmpty": self.queue.is_empty(), "qr": qr, "rows": rows})
     }
 }

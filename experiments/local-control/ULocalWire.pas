@@ -210,7 +210,8 @@ begin
     end
     else if (Copy(Line, 1, 6) = 'start ') or (Copy(Line, 1, 7) = 'return ') or
             (Copy(Line, 1, 5) = 'skip ') or (Copy(Line, 1, 7) = 'cancel ') or
-            (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') then
+            (Copy(Line, 1, 6) = 'pause ') or (Copy(Line, 1, 7) = 'resume ') or
+            (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') or (Line = 'reload') then
     begin
       ReturnRun := 0;
       StopRun := 0;
@@ -218,7 +219,7 @@ begin
       Navigation := '';
       Req := '';
       ID := '';
-      if (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') then
+      if (Line = 'setup') or (Line = 'confirm') or (Line = 'lobby') or (Line = 'reload') then
         Navigation := Line
       else if Copy(Line, 1, 7) = 'return ' then
       begin
@@ -227,16 +228,11 @@ begin
       end
       else if Copy(Line, 1, 6) <> 'start ' then
       begin
-        if Copy(Line, 1, 5) = 'skip ' then
-        begin
-          StopCause := 'skipped';
-          StopRun := StrToIntDef(Copy(Line, 6, MaxLine), 0);
-        end
-        else
-        begin
-          StopCause := 'cancelled';
-          StopRun := StrToIntDef(Copy(Line, 8, MaxLine), 0);
-        end;
+        I := Pos(' ', Line);
+        StopCause := Copy(Line, 1, I-1);
+        if StopCause = 'skip' then StopCause := 'skipped'
+        else if StopCause = 'cancel' then StopCause := 'cancelled';
+        StopRun := StrToIntDef(Copy(Line, I+1, MaxLine), 0);
         if StopRun <= 0 then Exit;
       end
       else

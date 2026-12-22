@@ -59,9 +59,11 @@ pub struct Start {
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum StopAction {
+pub enum RunAction {
     Skip,
     Cancel,
+    Pause,
+    Resume,
 }
 
 #[derive(Deserialize)]
@@ -190,7 +192,7 @@ impl Engine {
         })
     }
 
-    pub fn stop(&self, run_id: u64, instance: &str, action: StopAction) -> io::Result<Start> {
+    pub fn control_run(&self, run_id: u64, instance: &str, action: RunAction) -> io::Result<Start> {
         let mut wire = Wire::open(&self.profile)?;
         if wire.instance != instance {
             return Ok(Start {
@@ -201,8 +203,10 @@ impl Engine {
             });
         }
         let verb = match action {
-            StopAction::Skip => "skip",
-            StopAction::Cancel => "cancel",
+            RunAction::Skip => "skip",
+            RunAction::Cancel => "cancel",
+            RunAction::Pause => "pause",
+            RunAction::Resume => "resume",
         };
         let reply = wire.request(&format!("{verb} {run_id}"))?;
         let [code, run] = reply.as_slice() else {
@@ -210,6 +214,7 @@ impl Engine {
         };
         let (code, status) = match code.as_str() {
             "stopped" if number::<u64>(run)? == run_id => ("stopped", 200),
+            "paused" | "playing" if number::<u64>(run)? == run_id => (code.as_str(), 200),
             "stale-run" | "stop-blocked" | "busy" => (code.as_str(), 409),
             "invalid" => ("stop-unavailable", 409),
             _ => return Err(invalid()),
@@ -247,6 +252,11 @@ impl Engine {
             instance: wire.instance,
             status: status.1,
         })
+    }
+
+    pub fn request_reload(&self, instance: &str) -> io::Result<bool> {
+        let mut wire = Wire::open(&self.profile)?;
+        Ok(wire.instance == instance && wire.request("reload")? == ["reload-queued", "0"])
     }
 }
 

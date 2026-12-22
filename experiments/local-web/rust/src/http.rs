@@ -4,9 +4,10 @@
 
 use crate::{
     catalog::{self, Search},
-    engine::{Navigation, StopAction, is_hex},
+    engine::{Navigation, RunAction, is_hex},
     room::{Reply, Room, code},
-    suggestions::{Review, Store, Suggestion},
+    song_sources::{Request as SongSourceRequest, Sources},
+    suggestions::{Package, Review, Store, Suggestion},
 };
 use axum::{
     Json, Router,
@@ -40,9 +41,11 @@ pub struct PrivateInvite {
 pub struct Site {
     pub host: bool,
     pub authority: String,
+    pub https: bool,
     pub room: Arc<Mutex<Room>>,
     pub qr: Option<Arc<Qr>>,
     pub suggestions: Arc<Store>,
+    pub song_sources: Option<Arc<Sources>>,
     pub remote_token: Option<Arc<str>>,
     pub private_invite: Option<Arc<PrivateInvite>>,
 }
@@ -68,6 +71,13 @@ struct Turn {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QueueOrder {
+    first_id: String,
+    second_id: String,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Auto {
     enabled: bool,
@@ -78,7 +88,7 @@ struct Auto {
 struct Stop {
     instance: String,
     run_id: u64,
-    action: StopAction,
+    action: RunAction,
 }
 
 #[derive(Deserialize)]
@@ -88,10 +98,24 @@ struct Navigate {
     action: Navigation,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+enum GuestSongRequest {
+    Search { source: String, q: String },
+    Recommend { source: String, song: String },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveSongRequest {
+    id: i64,
+}
+
 pub fn router(site: Site) -> Router {
     let mut routes = Router::new()
         .route("/", get(asset))
         .route("/app.js", get(asset))
+        .route("/song-sources.js", get(asset))
         .route("/guest.js", get(asset))
         .route("/catalog.js", get(asset))
         .route("/style.css", get(asset))
@@ -105,15 +129,22 @@ pub fn router(site: Site) -> Router {
         .route("/plus-jakarta-sans-700.woff2", get(asset))
         .route("/api/status", get(get_api))
         .route("/api/catalog", get(get_api))
+        .route("/api/song-sources", get(get_api).post(post_api))
+        .route("/api/song-requests", get(get_api).post(post_api))
+        .route("/api/song-requests/approve", post(post_api))
         .route("/api/suggestions", get(get_api).post(post_api))
         .route("/api/suggestions/review", post(post_api))
         .route("/api/join", post(post_api))
         .route("/api/queue", post(post_api))
         .route("/api/start", post(post_api))
         .route("/api/run/stop", post(post_api))
+        .route("/api/run/control", post(post_api))
         .route("/api/session/navigate", post(post_api))
         .route("/api/queue/start", post(post_api))
         .route("/api/queue/discard", post(post_api))
+        .route("/api/queue/add", post(post_api))
+        .route("/api/queue/remove", post(post_api))
+        .route("/api/queue/reorder", post(post_api))
         .route("/api/autoplay", post(post_api));
     if site.host
         && let Some(qr) = &site.qr
@@ -141,12 +172,21 @@ async fn validate(State(site): State<Site>, request: Request, next: Next) -> Res
             "/"
             | "/host-mobile.js"
             | "/host-mobile.css"
+            | "/catalog.js"
             | "/favicon.png"
             | "/apple-touch-icon.png"
             | "/plus-jakarta-sans-400.woff2"
             | "/plus-jakarta-sans-600.woff2"
             | "/plus-jakarta-sans-700.woff2" => next.run(request).await,
-            "/api/status" | "/api/session/navigate" | "/api/queue/start" => {
+            "/api/status"
+            | "/api/catalog"
+            | "/api/session/navigate"
+            | "/api/queue/start"
+            | "/api/queue/add"
+            | "/api/queue/remove"
+            | "/api/queue/reorder"
+            | "/api/run/control"
+            | "/api/autoplay" => {
                 if bearer(request.headers())
                     .is_some_and(|token| bool::from(token.as_bytes().ct_eq(secret.as_bytes())))
                 {
@@ -209,6 +249,10 @@ async fn asset(State(site): State<Site>, request: Request) -> Response {
         "/app.js" if site.host => (
             "text/javascript; charset=utf-8",
             include_bytes!("../../app.js"),
+        ),
+        "/song-sources.js" if site.host => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../../song-sources.js"),
         ),
         "/guest.js" if !site.host => (
             "text/javascript; charset=utf-8",
@@ -315,6 +359,9 @@ async fn get_api(State(site): State<Site>, request: Request) -> Response {
     let token = bearer(request.headers());
     let search = search_query(request.uri().query());
     blocking(move || {
+        if path == "/api/song-sources" {
+            return song_source_action(&site, &SongSourceRequest::Sources);
+        }
         if path == "/api/suggestions" {
             return if site.host {
                 database(site.suggestions.list())
@@ -325,6 +372,17 @@ async fn get_api(State(site): State<Site>, request: Request) -> Response {
         let mut room = site.room.lock().unwrap();
         if !site.host && !token.as_deref().is_some_and(|token| room.is_guest(token)) {
             return code(401, "guest-required");
+        }
+        if path == "/api/song-requests" {
+            drop(room);
+            return if site.host {
+                code(403, "wrong-role")
+            } else {
+                site.song_sources.as_ref().map_or_else(
+                    || code(404, "song-sources-unavailable"),
+                    |sources| sources.run(&SongSourceRequest::Sources),
+                )
+            };
         }
         if path == "/api/catalog" {
             return search
@@ -352,7 +410,7 @@ async fn post_api(State(site): State<Site>, request: Request) -> Response {
     let path = request.uri().path().to_owned();
     let host_only = !matches!(
         path.as_str(),
-        "/api/join" | "/api/queue" | "/api/suggestions"
+        "/api/join" | "/api/queue" | "/api/suggestions" | "/api/song-requests"
     );
     if site.host != host_only {
         return respond(code(403, "wrong-role"));
@@ -361,7 +419,11 @@ async fn post_api(State(site): State<Site>, request: Request) -> Response {
     if !one_header(
         headers,
         header::ORIGIN,
-        &format!("http://{}", site.authority),
+        &format!(
+            "{}://{}",
+            if site.https { "https" } else { "http" },
+            site.authority
+        ),
     ) {
         return respond(code(403, "invalid-origin"));
     }
@@ -404,6 +466,14 @@ async fn post_api(State(site): State<Site>, request: Request) -> Response {
 }
 
 fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply {
+    if path == "/api/song-sources" {
+        return parse::<SongSourceRequest>(body, |request| song_source_action(&site, &request));
+    }
+    if path == "/api/song-requests/approve" {
+        return parse::<ApproveSongRequest>(body, |request| {
+            approve_song_request(&site, request.id)
+        });
+    }
     let mut room = site.room.lock().unwrap();
     let guest = token.as_deref().filter(|token| room.is_guest(token));
     if !site.host && path != "/api/join" && guest.is_none() {
@@ -422,6 +492,14 @@ fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply
                 database(site.suggestions.add(suggestion, guest.unwrap()))
             })
         }
+        "/api/song-requests" => {
+            let guest = guest.unwrap();
+            if !room.allow_song_request(guest) {
+                return code(429, "slow-down");
+            }
+            drop(room);
+            parse::<GuestSongRequest>(body, |request| guest_song_request(&site, request, guest))
+        }
         "/api/suggestions/review" => {
             drop(room);
             parse::<Review>(body, |review| database(site.suggestions.review(review)))
@@ -433,22 +511,33 @@ fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply
             }
             room.navigate(request.action, &request.instance)
         }),
-        "/api/run/stop" => parse::<Stop>(body, |stop| {
+        "/api/run/stop" | "/api/run/control" => parse::<Stop>(body, |stop| {
             if !is_hex(&stop.instance, 32) || !(1..=i32::MAX as u64).contains(&stop.run_id) {
                 return code(400, "invalid-body");
             }
-            room.stop(stop.run_id, &stop.instance, stop.action)
+            room.control_run(stop.run_id, &stop.instance, stop.action)
         }),
-        "/api/queue/start" | "/api/queue/discard" => parse::<Turn>(body, |turn| {
-            if !is_hex(&turn.turn_id, 32) {
+        "/api/queue/reorder" => parse::<QueueOrder>(body, |order| {
+            if order.first_id == order.second_id
+                || !is_hex(&order.first_id, 32)
+                || !is_hex(&order.second_id, 32)
+            {
                 return code(400, "invalid-body");
             }
-            if path.ends_with("/discard") {
-                room.discard(&turn.turn_id)
-            } else {
-                room.start_turn(&turn.turn_id)
-            }
+            room.reorder(&order.first_id, &order.second_id)
         }),
+        "/api/queue/start" | "/api/queue/discard" | "/api/queue/remove" => {
+            parse::<Turn>(body, |turn| {
+                if !is_hex(&turn.turn_id, 32) {
+                    return code(400, "invalid-body");
+                }
+                match path {
+                    "/api/queue/discard" => room.discard(&turn.turn_id),
+                    "/api/queue/remove" => room.remove(&turn.turn_id),
+                    _ => room.start_turn(&turn.turn_id),
+                }
+            })
+        }
         _ => parse::<Order>(body, |order| {
             if !catalog::key(&order.request_id)
                 || !catalog::key(&order.song_id)
@@ -456,13 +545,88 @@ fn dispatch(site: Site, path: &str, token: Option<String>, body: &[u8]) -> Reply
             {
                 return code(400, "invalid-body");
             }
-            if let Some(guest) = guest {
-                room.enqueue(guest, &order.request_id, &order.instance, &order.song_id)
-            } else {
-                room.direct_start(&order.request_id, &order.song_id, &order.instance)
+            match path {
+                "/api/queue" | "/api/queue/add" => {
+                    room.enqueue(guest, &order.request_id, &order.instance, &order.song_id)
+                }
+                _ => room.direct_start(&order.request_id, &order.song_id, &order.instance),
             }
         }),
     }
+}
+
+fn guest_song_request(site: &Site, request: GuestSongRequest, guest: &str) -> Reply {
+    let Some(sources) = &site.song_sources else {
+        return code(404, "song-sources-unavailable");
+    };
+    match request {
+        GuestSongRequest::Search { source, q } => {
+            sources.run(&SongSourceRequest::Search { source, q })
+        }
+        GuestSongRequest::Recommend { source, song } => {
+            let (status, data) = sources.run(&SongSourceRequest::Lookup {
+                source: source.clone(),
+                song: song.clone(),
+            });
+            if status != 200 {
+                return (status, data);
+            }
+            let (Some(title), Some(artist)) = (data["title"].as_str(), data["artist"].as_str())
+            else {
+                return code(503, "source-unavailable");
+            };
+            database(site.suggestions.request_package(
+                title.to_owned(),
+                artist.to_owned(),
+                Package { source, song },
+                guest,
+            ))
+        }
+    }
+}
+
+fn approve_song_request(site: &Site, id: i64) -> Reply {
+    if !site.host || site.remote_token.is_some() {
+        return code(403, "wrong-role");
+    }
+    if !(1..(1 << 53)).contains(&id) {
+        return code(400, "invalid-body");
+    }
+    let package = match site.suggestions.package(id) {
+        Ok(Some(package)) => package,
+        Ok(None) => return code(404, "not-found"),
+        Err(_) => return code(503, "suggestions-unavailable"),
+    };
+    let reply = song_source_action(
+        site,
+        &SongSourceRequest::Install {
+            source: package.source,
+            song: package.song,
+        },
+    );
+    if reply.0 == 200 && site.suggestions.installed(id).is_err() {
+        return code(503, "downloaded-status-unavailable");
+    }
+    reply
+}
+
+fn song_source_action(site: &Site, request: &SongSourceRequest) -> Reply {
+    if !site.host || site.remote_token.is_some() {
+        return code(403, "wrong-role");
+    }
+    let Some(sources) = &site.song_sources else {
+        return code(404, "song-sources-unavailable");
+    };
+    if matches!(request, SongSourceRequest::Reload) {
+        site.room.lock().unwrap().schedule_catalog_reload();
+        return (202, serde_json::json!({"catalogReloadPending": true}));
+    }
+    let (status, mut data) = sources.run(request);
+    if status == 200 && request.writes_library() {
+        site.room.lock().unwrap().schedule_catalog_reload();
+        data["catalogReloadPending"] = true.into();
+    }
+    (status, data)
 }
 
 fn parse<T: DeserializeOwned>(body: &[u8], action: impl FnOnce(T) -> Reply) -> Reply {

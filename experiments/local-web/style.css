@@ -146,6 +146,13 @@ li button { flex-shrink: 0; }
 #guest-catalog li { gap: .6rem; }
 #guest-catalog button { min-width: 5rem; }
 header a, .guest-suggestions summary { color: var(--solar-cyan); }
+#open-song-sources { margin-right: .9rem; }
+#song-source-search .catalog-filters { align-items: end; }
+#song-source-search button { justify-self: start; }
+#song-source-results li { flex-wrap: wrap; }
+#song-sources .suggestion-tools { align-items: center; }
+#song-sources .suggestion-tools a { color: var(--solar-cyan); }
+#song-source-progress { color: var(--solar-muted); }
 .guest-suggestions { margin-block: .75rem 1rem; }
 .guest-suggestions summary { padding-block: .6rem; cursor: pointer; }
 .guest-suggestions input, .suggestion-tools select, .suggestions-list select {

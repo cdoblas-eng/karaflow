@@ -5,7 +5,7 @@
 'use strict';
 
 const elements = Object.fromEntries(
-  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue', 'run-controls', 'skip-run', 'cancel-run', 'host-mobile-invite', 'host-mobile-qr', 'host-mobile-url'].map(
+  ['phase', 'catalog', 'empty', 'active', 'last', 'notice', 'retry', 'invite', 'invite-url', 'invite-figure', 'invite-qr', 'queue', 'queue-empty', 'autoplay', 'auto-countdown', 'auto-issue', 'run-controls', 'pause-run', 'skip-run', 'cancel-run', 'host-mobile-invite', 'host-mobile-qr', 'host-mobile-url'].map(
     id => [id, document.getElementById(id)]
   )
 );
@@ -38,6 +38,9 @@ const errors = {
   'selection-failed': 'KaraFlow no pudo seleccionar esa variante.',
   'stale-run': 'Ese turno ya terminó.',
   'stop-blocked': 'KaraFlow está cambiando de pantalla o tiene un aviso abierto. Inténtalo de nuevo cuando puedas cantar.',
+  'queue-limit': 'La cola alcanzó su límite.',
+  'already-queued': 'Esta canción ya está en la cola.',
+  'turn-in-progress': 'Ese turno ya está en curso.',
   'stop-unavailable': 'Esta copia de KaraFlow no admite el control de fin de turno.',
 };
 let state = null;
@@ -52,6 +55,7 @@ const search = new CatalogSearch(route => fetch(route), render);
 
 function render() {
   elements.phase.textContent = state ? phases[state.phase] : 'KaraFlow no está disponible.';
+  updateSongSources(state);
   search.update(state);
   const catalog = state?.catalogRevision ? search.results : state?.catalog ?? [];
   const key = JSON.stringify([state?.instance, catalog]);
@@ -77,13 +81,29 @@ function render() {
           body: {instance: state.instance, requestId: crypto.randomUUID(), songId: song.id}};
         void start();
       });
-      songButtons.push(button);
-      row.append(detail, button);
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'secondary-button';
+      add.setAttribute('aria-label', 'Añadir ' + song.title + ' a la cola');
+      add.addEventListener('click', () => {
+        if (!state?.instance || sending || pending) return;
+        pending = {route: '/api/queue/add',
+          body: {instance: state.instance, requestId: crypto.randomUUID(), songId: song.id}};
+        void start();
+      });
+      songButtons.push({button, add, id: song.id});
+      const actions = document.createElement('div');
+      actions.className = 'run-controls';
+      actions.append(button, add);
+      row.append(detail, actions);
       elements.catalog.append(row);
     }
   }
-  for (const button of songButtons) {
+  for (const {button, add, id} of songButtons) {
     button.disabled = state?.phase !== 'ready' || state.queue.length > 0 || sending || Boolean(pending);
+    const queued = state?.queue.some(turn => turn.song.id === id && turn.phase !== 'stale');
+    add.textContent = queued ? 'En cola' : 'Añadir a la cola';
+    add.disabled = !state?.instance || sending || Boolean(pending) || queued;
   }
   elements.empty.hidden = Boolean(state?.catalogRevision) || catalog.length > 0;
   renderQueue();
@@ -97,7 +117,8 @@ function render() {
     ? `Partida ${state.active.runId} · ${(Math.max(0, state.active.positionMs) / 1000).toFixed(1)} s`
     : 'Ninguna partida activa observada.';
   elements['run-controls'].hidden = !state?.active || !['playing', 'paused'].includes(state.phase);
-  elements['skip-run'].disabled = elements['cancel-run'].disabled = sending || Boolean(pending);
+  elements['pause-run'].textContent = state?.phase === 'paused' ? 'Reanudar' : 'Pausar';
+  elements['pause-run'].disabled = elements['skip-run'].disabled = elements['cancel-run'].disabled = sending || Boolean(pending);
   elements.last.textContent = state?.last
     ? `Último cierre · Partida ${state.last.runId} · ${causes[state.last.cause] ?? state.last.cause}`
     : 'Aún no hay cierres confirmados.';
@@ -136,20 +157,32 @@ function renderQueue() {
     info.append(label);
     row.append(info);
     const canStart = turn.phase === 'waiting' && state.phase === 'ready';
-    const discard = turn.phase === 'stale';
-    if (index === 0 && (canStart || discard || turn.phase === 'starting')) {
+    if (index === 0 && (canStart || turn.phase === 'starting')) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = discard ? 'Retirar petición' :
-        turn.phase === 'starting' ? 'Confirmar inicio' : 'Iniciar turno';
+      button.textContent = turn.phase === 'starting' ? 'Confirmar inicio' : 'Iniciar turno';
       button.disabled = sending || Boolean(pending);
       button.addEventListener('click', () => {
         if (sending || pending) return;
-        pending = {route: discard ? '/api/queue/discard' : '/api/queue/start',
+        pending = {route: '/api/queue/start',
                    body: {turnId: turn.id}};
         void start();
       });
       row.append(button);
+    }
+    if (['waiting', 'stale'].includes(turn.phase)) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'secondary-button';
+      remove.textContent = 'Quitar';
+      remove.setAttribute('aria-label', 'Quitar ' + turn.song.title);
+      remove.disabled = sending || Boolean(pending);
+      remove.addEventListener('click', () => {
+        if (sending || pending) return;
+        pending = {route: '/api/queue/remove', body: {turnId: turn.id}};
+        void start();
+      });
+      row.append(remove);
     }
     elements.queue.append(row);
   });
@@ -158,7 +191,7 @@ function renderQueue() {
 async function start() {
   if (sending || !pending) return;
   const command = pending;
-  const ending = command.route === '/api/run/stop';
+  const ending = ['skip', 'cancel'].includes(command.body.action);
   sending = true;
   startRevision += 1;
   elements.notice.textContent = '';
@@ -180,16 +213,20 @@ async function start() {
       elements.notice.textContent = `Inicio aceptado · Partida ${data.runId}.`;
     } else if (data.code === 'discarded') {
       elements.notice.textContent = 'Petición retirada.';
+    } else if (response.ok && data.turn) {
+      elements.notice.textContent = 'Canción añadida a la cola.';
+    } else if (data.code === 'paused' || data.code === 'playing') {
+      elements.notice.textContent = data.code === 'paused' ? 'Partida en pausa.' : 'Partida reanudada.';
     } else if (data.code === 'stopped') {
       state = null;
       elements.notice.textContent = command.body.action === 'skip' ? 'Turno saltado.' : 'Turno cancelado.';
     } else {
-      elements.notice.textContent = errors[data.code] ?? (ending ? 'No se pudo cerrar el turno.' : 'No se pudo iniciar la partida.');
+      elements.notice.textContent = errors[data.code] ?? 'No se pudo completar la orden.';
     }
   } catch {
     elements.notice.textContent = ending
       ? 'Fin del turno sin confirmar. Puedes reenviar la misma orden.'
-      : 'Inicio sin confirmar. Comprueba KaraFlow antes de reenviar la misma orden.';
+      : 'Orden sin confirmar. Puedes reenviar la misma orden.';
   } finally {
     sending = false;
     render();
@@ -245,10 +282,11 @@ elements.autoplay.addEventListener('change', async () => {
 });
 
 elements.retry.addEventListener('click', start);
-for (const [id, action] of [['skip-run', 'skip'], ['cancel-run', 'cancel']]) {
+for (const [id, action] of [['pause-run', 'pause'], ['skip-run', 'skip'], ['cancel-run', 'cancel']]) {
   elements[id].addEventListener('click', () => {
     if (sending || pending || !state?.active || !['playing', 'paused'].includes(state.phase)) return;
-    pending = {route: '/api/run/stop', body: {instance: state.instance, runId: state.active.runId, action}};
+    pending = {route: '/api/run/control', body: {instance: state.instance, runId: state.active.runId,
+      action: id === 'pause-run' && state.phase === 'paused' ? 'resume' : action}};
     void start();
   });
 }
@@ -274,14 +312,56 @@ function renderSuggestions() {
     const detail = document.createElement('span');
     detail.textContent = `${song.votes} ${song.votes === 1 ? 'petición' : 'peticiones'} · Última el ${suggestionDate.format(new Date(song.lastSuggested))}`;
     info.append(detail);
+    if (song.state === 'installed') {
+      const installed = document.createElement('span');
+      installed.textContent = 'Descargada';
+      info.append(installed);
+      row.append(info);
+      suggestionList.append(row);
+      continue;
+    }
     const select = suggestionFilter.cloneNode(true);
     select.removeAttribute('id');
     select.options[0].remove();
+    select.querySelector('[value="installed"]').remove();
     select.setAttribute('aria-label', `Estado de ${song.title} de ${song.artist}`);
     select.value = song.state;
     select.addEventListener('change', () => void reviewSuggestion(song, select));
     row.append(info, select);
+    if (song.downloadable && song.state !== 'dismissed') {
+      const approve = document.createElement('button');
+      approve.type = 'button';
+      approve.textContent = 'Aprobar y descargar';
+      approve.addEventListener('click', () => void approveSuggestion(song, approve, select));
+      row.append(approve);
+    }
     suggestionList.append(row);
+  }
+}
+
+async function approveSuggestion(song, button, select) {
+  button.disabled = select.disabled = true;
+  button.textContent = 'Descargando…';
+  try {
+    const response = await fetch('/api/song-requests/approve', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: song.id}),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      suggestionsNotice.textContent = data.code === 'downloaded-status-unavailable'
+        ? 'La canción se guardó, pero no se pudo actualizar la solicitud.'
+        : (sourceErrors[data.code] ?? 'No se pudo completar la descarga.');
+      return;
+    }
+    song.state = 'installed';
+    renderSuggestions();
+    suggestionsNotice.textContent = 'Canción descargada. El catálogo se actualizará entre partidas.';
+  } catch {
+    suggestionsNotice.textContent = 'No se pudo confirmar la descarga.';
+  } finally {
+    button.disabled = select.disabled = false;
+    button.textContent = 'Aprobar y descargar';
   }
 }
 
@@ -321,4 +401,5 @@ async function loadSuggestions() {
 
 suggestionFilter.addEventListener('change', renderSuggestions);
 suggestionRefresh.addEventListener('click', loadSuggestions);
+document.getElementById('open-suggestions').addEventListener('click', loadSuggestions);
 void loadSuggestions();

@@ -1,20 +1,24 @@
-# Karaflow 0.3.31-dev · Mac con Apple Silicon
+# Karaflow 0.3.38-dev · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
-3. En el panel del Mac abre **Abrir mando privado del anfitrión** y escanea ese QR con tu móvil en la misma Wi‑Fi. Desde el mando pulsa **Preparar jugadores**, **Confirmar 2 jugadores** y **Abrir sala en la tele**. Los invitados escanean el QR que aparece en USDX. Cuando haya una petición, pulsa **Iniciar turno** desde el mando.
-4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala. Si hay un siguiente turno programado, se muestra la cuenta atrás de diez segundos.
+3. Escanea el QR **Mando privado** de la pantalla principal de KaraFlow con tu móvil. En una sesión local, conecta el móvil a la misma Wi‑Fi. Con el mando privado por HTTPS, puedes usar los datos móviles u otra red. Desde el mando pulsa **Preparar jugadores**, **Confirmar 2 jugadores** y **Abrir sala en la tele**. Los invitados usan el QR de la sala. Cuando haya una petición, pulsa **Iniciar turno** desde el mando.
+4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala. Si hay un siguiente turno programado, se muestra la cuenta atrás.
 5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio. Ctrl+C en la terminal cierra la sesión.
 
-El catálogo predeterminado es `~/Music/UltraStar Deluxe`. El lanzador prepara una copia para la sesión y utiliza un perfil aparte. Las peticiones se guardan en memoria durante esa sesión. Al iniciar otra sesión se crea un QR nuevo y la cola empieza vacía. La reproducción usa la salida de audio que esté configurada en macOS.
+USDX lee las canciones directamente de `~/Music/UltraStar Deluxe` o de la carpeta indicada con `--songs`. La configuración de USDX se guarda en un perfil temporal aparte. Las peticiones se guardan en memoria durante esa sesión. Al iniciar otra sesión se crea un QR nuevo y la cola empieza vacía. La reproducción usa la salida de audio que esté configurada en macOS.
 
 Karaflow admite una sesión por usuario de macOS. Si vuelves a abrir el lanzador, aparece un aviso para seguir usando la sesión abierta. Cierra la ventana de USDX o pulsa Ctrl+C en la terminal de esa sesión para iniciar otra.
 
 Durante una partida, **Saltar y continuar** abre la sala después de los marcadores y, si hay una canción en espera, empieza ese turno tras diez segundos. La sala muestra los segundos y una barra de progreso. **Cancelar** cierra la partida y deja las peticiones en espera. La preferencia de avance automático se conserva para los siguientes turnos.
 
-Con el avance automático activado, si la sala queda esperando peticiones, la primera canción nueva inicia la cuenta atrás de diez segundos. Al cancelar una partida, reanuda la cola desde el panel.
+El panel del Mac y el mando privado pueden añadir canciones de la biblioteca a la cola y retirar las que están en espera. Durante un turno iniciado desde estos mandos puedes pausar, reanudar, detener o pasar a la siguiente canción. **Siguiente canción** programa el próximo turno aunque el avance automático esté desactivado.
 
-Con la sala abierta y la cola vacía, USDX encadena fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo se detiene al recibir una petición.
+La cola admite hasta 30 canciones. En el mando privado, usa **Subir** y **Bajar** para cambiar el orden de las canciones en espera.
+
+Con el avance automático activado, si la sala queda esperando peticiones, la primera canción nueva inicia una cuenta atrás de tres segundos. Al cancelar una partida, reanuda la cola desde el panel.
+
+Con la sala abierta y la cola vacía, USDX encadena fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo sigue sonando durante la cuenta atrás y se detiene al comenzar el turno.
 
 El menú principal, la configuración de jugadores, la sala de espera, el diálogo de salida, Estadísticas, Ajustes (y sus subpaneles), Editor y Acerca de usan el diseño oscuro **Solar Clash** de KaraFlow (naranja solar y cian eléctrico sobre fondo ambiental obsidiana con la tipografía **Plus Jakarta Sans**). En Jugadores, haz clic en un retrato lateral o usa las flechas en **Avatar** para elegirlo y pulsa **Intro** o haz clic en **Confirmar**. Consulta los [créditos de los retratos](AVATARES.md). Por defecto el jugador 1 usa naranja y el jugador 2 cian. En la sala, el próximo turno y el temporizador aparecen en una tarjeta destacada junto al QR. La música de fondo se identifica en esa misma zona cuando la cola está vacía.
 
@@ -28,6 +32,8 @@ En el modo Cantar, el selector del tema Modern usa la misma paleta oscura que la
 
 En la vista de invitados, **¿No encuentras tu canción? Sugiérela** permite enviar un título y un artista para la biblioteca. En el panel del Mac, abre **Revisar sugerencias** para ver cuántas veces se pidió cada tema y marcarlo como pendiente, para incorporar o descartado. Pulsa **Actualizar** si el panel ya estaba abierto. El registro sigue disponible al reiniciar y se guarda en `~/Library/Application Support/Karaflow/suggestions.sqlite3`. La clasificación sirve para planificar incorporaciones a la biblioteca.
 
+En el panel del Mac, **Añadir canciones** busca y descarga paquetes Creative Commons del repositorio de UltraStar Deluxe. Para usar **UltraStar España**, abre su catálogo e inicia sesión en su web. Cuando termine la descarga en tu cliente BitTorrent, pulsa **Importar carpeta descargada** y selecciona la carpeta que contiene el TXT y su audio. Si el cliente ya guardó la canción en tu biblioteca, pulsa **Recargar biblioteca**. KaraFlow actualiza el catálogo cuando el motor puede hacerlo entre partidas y conserva los turnos de canciones que siguen presentes.
+
 Si el Mac está en una interfaz distinta de la Wi‑Fi habitual o usas otra biblioteca, puedes arrancar desde Terminal con opciones:
 
 ```sh
@@ -35,5 +41,9 @@ Si el Mac está en una interfaz distinta de la Wi‑Fi habitual o usas otra bibl
 ```
 
 Ejecuta `./Karaflow.command --help` para ver las opciones de dispositivo, prueba corta y acceso limitado al Mac. La prueba corta requiere FFmpeg. El lanzador necesita Python 3.9 o posterior. El paquete incluye el servidor Axum, que genera el QR de invitación. Usa la invitación solo en una red local de confianza.
+
+Para añadir un catálogo público de GitHub, pasa `--song-repository PROPIETARIO/REPOSITORIO@RAMA` una vez por repositorio. Cada canción debe tener su TXT y su audio en la misma carpeta del repositorio.
+
+En una sesión por Internet, comparte el enlace o el QR de invitados del panel. Los invitados pueden buscar en los repositorios y pulsar **Solicitar descarga**. Desde **Revisar sugerencias**, pulsa **Aprobar y descargar** para guardar la canción. El Mac debe seguir conectado y con KaraFlow abierto. El panel completo del anfitrión se abre en el Mac. Usa el QR **Mando privado** para los controles móviles. Si al arrancar el servidor del túnel no está disponible, el lanzador cambia automáticamente a modo red local (Wi‑Fi) o solo en el Mac si no hay red local.
 
 Este paquete se preparó y verificó en el Mac M1. La aplicación está firmada localmente y el paquete carece de notarización. Se incluye el código fuente del motor con los cambios de Karaflow en `Fuentes.tar.gz`.

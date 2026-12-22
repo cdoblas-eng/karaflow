@@ -5,21 +5,21 @@
  */
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("/plus-jakarta-sans-400.woff2") format("woff2");
+  src: url("plus-jakarta-sans-400.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("/plus-jakarta-sans-600.woff2") format("woff2");
+  src: url("plus-jakarta-sans-600.woff2") format("woff2");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("/plus-jakarta-sans-700.woff2") format("woff2");
+  src: url("plus-jakarta-sans-700.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -54,3 +54,15 @@ button:disabled { background: #223044; color: #9eb0c7; }
 #queue-title { margin-top: 1.5rem; }
 ol { margin: 0; padding-left: 1.3rem; }
 li { padding: .5rem .3rem; border-bottom: 1px solid #28374e; overflow-wrap: anywhere; }
+.button-row { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .55rem; }
+.button-row button { flex: 1 1 7rem; width: auto; }
+button.secondary { background: #223044; color: #f5f8fc; }
+button.secondary:hover:not(:disabled) { background: #30425d; }
+.auto { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+#queue li, #catalog-results li { align-content: center; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.queue-actions button, #catalog-results button { width: auto; margin-block: .35rem; padding-inline: .8rem; }
+#queue-catalog { margin-top: 1.2rem; }
+#queue-catalog summary { cursor: pointer; color: #1fd4ff; padding: .45rem 0; }
+#song-query { display: block; width: 100%; padding: .65rem; margin: .35rem 0; font: inherit; }
+#catalog-results { list-style: none; padding: 0; margin: 0; }

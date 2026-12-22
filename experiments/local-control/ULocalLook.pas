@@ -91,7 +91,7 @@ implementation
 
 uses
   Math, SDL2, SysUtils, UCommon, UGraphic, UIni, ULanguage, UNote, UParty, URenderer, UScreenSong,
-  UPathUtils, USong, UText, UThemes, UUnicodeUtils;
+  ULocalLobby, UPathUtils, USong, UText, UThemes, UUnicodeUtils;
 
 function LocalLookEnabled: boolean;
 begin
@@ -647,9 +647,13 @@ const
     'Free karaoke · 1 or 2 microphones',
     'Round-based competition',
     'Play through your library');
+  HostTop = 12;
+  HostHeight = 116;
+  QrMaxSize = 104;
 var
   I, X, Y, W, H: integer;
   Color: TStageColor;
+  Ratio, QrX, QrW, QrH, TextWidth: single;
 begin
   DrawHomeBackdrop;
 
@@ -659,10 +663,18 @@ begin
   StageLabel(92, 28, 260, 24, 'KaraFlow', StageText, true);
   StageLabel(92, 56, 260, 15, LocalText('Empieza a cantar', 'Start singing'), StageSecondary, true);
 
-  // Subtle top-right session hint pill
-  StageGlassCard(456, 36, 308, 32, StageHeader, StageBorder, 0.76, 0.65);
-  StageLabel(470, 43, 280, 14,
-    LocalText('Mando privado disponible en el Mac', 'Private host remote available on Mac'), StageMuted);
+  HomeRect(1, X, Y, W, H);
+  Ratio := (RenderW / RenderH) * (ScreenH / ScreenW);
+  QrW := Min(QrMaxSize, QrMaxSize * Ratio);
+  QrH := QrW / Ratio;
+  QrX := X + W - 8 - QrW;
+  TextWidth := QrX - X - 30;
+  StageGlassCard(X, HostTop, W, HostHeight, StageHeader, StageBorder, 0.90, 0.75);
+  StageLabel(X + 20, 39, TextWidth, 19, LocalText('Mando privado', 'Private remote'), StageText, true);
+  if DrawPrivateHostQr(QrX, HostTop + (HostHeight - QrH) / 2, QrW, QrH) then
+    StageLabel(X + 20, 68, TextWidth, 14, LocalText('Escanea con tu móvil', 'Scan with your phone'), StageSecondary)
+  else
+    StageLabel(X + 20, 68, W - 40, 14, LocalText('QR no disponible', 'QR unavailable'), StageMuted);
 
   for I := 0 to High(NamesEs) do
   begin

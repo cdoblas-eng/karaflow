@@ -281,3 +281,80 @@ for (const [view, link] of [['library', libraryLink], ['queue', queueLink]]) {
   });
 }
 void connect();
+
+const repositoryForm = document.getElementById('guest-repository-search');
+const repositoryNotice = document.getElementById('guest-repository-notice');
+const repositoryResults = document.getElementById('guest-repository-results');
+const repositorySelect = repositoryForm.elements.source;
+let repositoryToken = null;
+
+suggestionPanel.addEventListener('toggle', async () => {
+  if (!suggestionPanel.open || !token || repositoryToken === token) return;
+  const requestedToken = token;
+  try {
+    const response = await fetch('/api/song-requests', {
+      headers: {Authorization: 'Bearer ' + requestedToken},
+    });
+    if (!response.ok || requestedToken !== token) return;
+    const {sources} = await response.json();
+    if (requestedToken !== token) return;
+    repositorySelect.replaceChildren(...sources.map(source => new Option(source.name, source.id)));
+    repositoryForm.hidden = sources.length === 0;
+    repositoryToken = requestedToken;
+  } catch {
+    repositoryNotice.textContent = 'No se pudo consultar la lista de repositorios.';
+  }
+});
+
+repositorySelect.addEventListener('change', () => repositoryResults.replaceChildren());
+repositoryForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const source = repositorySelect.value;
+  const q = repositoryForm.elements.q.value.trim();
+  if (!q) return;
+  const submit = repositoryForm.querySelector('button');
+  submit.disabled = repositorySelect.disabled = true;
+  repositoryResults.replaceChildren();
+  repositoryNotice.textContent = 'Buscando…';
+  try {
+    const response = await post('/api/song-requests', {action: 'search', source, q});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    repositoryNotice.textContent = data.total === 0 ? 'No se encontraron canciones.' :
+      data.results.length < data.total ? 'Afina la búsqueda para ver más coincidencias.' : '';
+    for (const song of data.results) {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      const request = document.createElement('button');
+      name.textContent = song.name;
+      request.type = 'button';
+      request.textContent = 'Solicitar descarga';
+      request.setAttribute('aria-label', 'Solicitar descarga de ' + song.name);
+      request.addEventListener('click', async () => {
+        request.disabled = true;
+        try {
+          const sent = await post('/api/song-requests', {action: 'recommend', source, song: song.id});
+          const {code} = await sent.json();
+          if (!sent.ok) {
+            repositoryNotice.textContent = code === 'slow-down'
+              ? 'Espera un momento antes de volver a intentarlo.'
+              : 'No se pudo guardar la solicitud.';
+            request.disabled = false;
+            return;
+          }
+          request.textContent = 'Solicitada';
+          repositoryNotice.textContent = 'El anfitrión puede aprobar y descargar la canción.';
+        } catch {
+          repositoryNotice.textContent = 'No se pudo confirmar el envío de la solicitud.';
+          request.disabled = false;
+        }
+      });
+      row.append(name, request);
+      repositoryResults.append(row);
+    }
+  } catch {
+    repositoryNotice.textContent = 'No se pudo buscar en el repositorio. Inténtalo en un momento.';
+  } finally {
+    submit.disabled = repositorySelect.disabled = false;
+  }
+});

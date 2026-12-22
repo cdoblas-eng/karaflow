@@ -15,6 +15,7 @@ procedure ShowLobby(InviteOnly: boolean);
 function InLobby: boolean;
 procedure LobbyAfterResults(Active: boolean);
 procedure StopLobbyMusic;
+function DrawPrivateHostQr(X, Y, Width, Height: single): boolean;
 
 implementation
 
@@ -46,8 +47,10 @@ const
 var
   ScreenLocalLobby: TScreenLocalLobby;
   DirectoryName, QrName, MusicTitle, MusicArtist, LastMusicPath: UTF8String;
+  HostQrTexture: TTexture;
+  HostQrName, LoadedHostQr: UTF8String;
   Rows: array[0..4] of TLobbyRow;
-  RowCount, Countdown: integer;
+  RowCount, Countdown, CountdownTotal: integer;
   Deadline, NextPoll, MusicUntil, RetryMusicAt: QWord;
   Online, QueueEmpty, MusicPlaying: boolean;
 
@@ -83,6 +86,7 @@ begin
   Countdown := -1;
   RowCount := 0;
   QrName := '';
+  HostQrName := '';
   Root := nil;
   try
     try
@@ -115,10 +119,13 @@ begin
       end;
       RowCount := List.Count;
       Countdown := Obj.Get('countdown', -1);
+      CountdownTotal := EnsureRange(Obj.Get('countdownTotal', 10), 1, 10);
       Online := Obj.Get('online', false);
       QueueEmpty := Obj.Get('queueEmpty', RowCount = 0);
       Name := Obj.Get('qr', '');
       if SafeImage(Name) then QrName := Name;
+      Name := Obj.Get('hostQr', '');
+      if Online and SafeImage(Name) then HostQrName := Name;
     except
       // Missing or malformed snapshots are equivalent to a disconnected service.
     end;
@@ -136,6 +143,8 @@ end;
 procedure LobbyClose;
 begin
   StopLobbyMusic;
+  FreeAndNil(HostQrTexture);
+  LoadedHostQr := '';
   FreeAndNil(ScreenLocalLobby);
   DirectoryName := '';
 end;
@@ -223,7 +232,8 @@ end;
 procedure UpdateLobbyMusic;
 var NowTick: QWord;
 begin
-  if not InLobby or Assigned(Display.NextScreen) or not Online or not QueueEmpty then
+  if not InLobby or Assigned(Display.NextScreen) or not Online or
+     (not QueueEmpty and (Countdown < 0)) then
   begin
     StopLobbyMusic;
     RetryMusicAt := 0;
@@ -281,17 +291,35 @@ begin
   end;
 end;
 
-procedure TScreenLocalLobby.SyncQr;
+procedure SyncLocalQr(var Texture: TTexture; var LoadedName: UTF8String; const Name: UTF8String);
 var FullName: IPath;
 begin
-  if LoadedName = QrName then Exit;
-  FreeAndNil(QrTexture);
+  if LoadedName = Name then Exit;
+  FreeAndNil(Texture);
   LoadedName := '';
-  if QrName = '' then Exit;
-  FullName := Path(DirectoryName + '/' + QrName);
+  if Name = '' then Exit;
+  FullName := Path(DirectoryName + '/' + Name);
   if not FullName.IsFile then Exit;
-  QrTexture := Renderer.LoadTexture(FullName);
-  LoadedName := QrName;
+  Texture := Renderer.LoadTexture(FullName);
+  LoadedName := Name;
+end;
+
+procedure TScreenLocalLobby.SyncQr;
+begin
+  SyncLocalQr(QrTexture, LoadedName, QrName);
+end;
+
+function DrawPrivateHostQr(X, Y, Width, Height: single): boolean;
+begin
+  Poll;
+  SyncLocalQr(HostQrTexture, LoadedHostQr, HostQrName);
+  Result := Assigned(HostQrTexture) and not HostQrTexture.IsEmpty;
+  if not Result then Exit;
+  HostQrTexture.X := X;
+  HostQrTexture.Y := Y;
+  HostQrTexture.W := Width;
+  HostQrTexture.H := Height;
+  Renderer.DrawTexture(HostQrTexture);
 end;
 
 function TScreenLocalLobby.Draw: boolean;
@@ -303,7 +331,7 @@ begin
   UpdateLobbyMusic;
   SyncQr;
   Timed := Online and (Countdown >= 0);
-  Seconds := EnsureRange(Countdown, 0, 10);
+  Seconds := EnsureRange(Countdown, 0, CountdownTotal);
   if not Online then Section := LocalText('Servicio desconectado', 'Service offline')
   else if RowCount = 0 then Section := LocalText('Cola vacía', 'Queue empty')
   else Section := LocalText('Peticiones en cola', 'Queued requests');
@@ -329,7 +357,7 @@ begin
       begin
         StageLabel(377, 212, 104, 37, Format('%.2d s', [Seconds]), StageAccent, true);
         StageRoundedFill(52, 297, 420, 4, 2, StageBorder);
-        if Seconds > 0 then StageRoundedFill(52, 297, 42 * Seconds, 4, 2, StageAccent);
+        if Seconds > 0 then StageRoundedFill(52, 297, 420 * Seconds / CountdownTotal, 4, 2, StageAccent);
       end;
       if RowCount > 1 then
       begin
