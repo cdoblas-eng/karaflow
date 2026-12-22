@@ -83,3 +83,7 @@ En un proceso nuevo, ir al selector y ejecutar `python3 -Bu check.py "$R" race` 
 Ejecutar `python3 -B race_check.py "$R"` al terminar. Comprueba el orden y el cuadro de la tecla y del cierre, y cuenta las llamadas a `LocalEnd` que consumen un runId activo. Cada ejecución de `check.py` exige también un solo `ended` y verifica la causa en las consultas y tras reconectar. Si el audio termina entre la comprobación de la sonda y el dibujo en la segunda pasada, repetir la serie en un proceso nuevo. El comprobador exige que esa pasada haya observado el audio terminado antes de encolar Escape.
 
 El modo `race` aplica solo [race.patch](race.patch). La sonda requiere `KARAFLOW_RACE=1` y utiliza la cola SDL interna del binario de prueba. El lanzador y el protocolo local siguen siendo los mismos.
+
+## Parches y personalización visual de KaraFlow
+
+`build.sh` (modo `control`) y `release/macos/package.sh` aplican sobre la revisión `e62ba9f02c9cc03883cbc741a1ff4620f4666f31` de USDX los parches `usdx.patch`, `brand.patch`, `lobby.patch`, `stage.patch`, `selector.patch`, `selector-menu.patch`, `players.patch`, `panels.patch` y `options-sub.patch`, copian `ULocal*.pas` y los recursos de `art/`, y ejecutan `brand-assets.py` (marca KaraFlow, fuente `Plus Jakarta Sans` con *fallback* a Noto en `fonts.ini` y ajustes de `Modern.ini`). La arquitectura visual Solar Clash, la gestión bilingüe (`LocalText` con idioma inicial `Spanish` en `control.py`) y los detalles de cada panel están documentados en [diseno-interfaz-solar-clash.md](../../docs/diseno-interfaz-solar-clash.md).

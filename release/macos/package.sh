@@ -77,6 +77,7 @@ tar -xf "$stage/usdx.tar" -C "$stage/fuentes/USDX"
   git apply "$root/experiments/local-control/selector-menu.patch"
   git apply "$root/experiments/local-control/players.patch"
   git apply "$root/experiments/local-control/panels.patch"
+  git apply "$root/experiments/local-control/options-sub.patch"
   git apply "$root/experiments/local-control/hidpi.patch"
   cp "$root"/experiments/local-control/ULocal*.pas src/base/
   mkdir -p game/avatars/karaflow

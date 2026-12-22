@@ -1,0 +1,241 @@
+diff --git a/src/menu/UMenu.pas b/src/menu/UMenu.pas
+index ed7ce8f..628aba8 100644
+--- a/src/menu/UMenu.pas
++++ b/src/menu/UMenu.pas
+@@ -220,6 +220,7 @@ TOptionsMenu = class(TMenu)
+     YNextWidget: integer; // Y coordinate of the next settings widget in the menu
+     Description: AnsiString;
+     WhereAmI:    AnsiString;
++    LocalTitleKey: UTF8String;
+     procedure Load;
+     procedure LoadWidgets; virtual; abstract;
+     procedure LoadLegend; virtual;
+@@ -229,6 +230,7 @@ TOptionsMenu = class(TMenu)
+   public
+     destructor Destroy; override;
+     constructor Create; overload; override;
++    function DrawBG: boolean; override;
+     function DrawFG: boolean; override;
+ end;
+ 
+@@ -257,6 +259,7 @@ implementation
+   UDisplay,
+   UGraphic,
+   ULanguage,
++  ULocalLook,
+   ULog,
+   UMain,
+   USkins,
+@@ -2033,6 +2036,7 @@ procedure TOptionsMenu.Load;
+   LoadFromTheme(Theme.OptionsSub);
+   LoadLegend;
+   // Add Description and WhereAmI texts (customized per subclass)
++  LocalTitleKey := Description;
+   ThemeText := Theme.OptionsSub.TextDescription;
+   ThemeText.Text := Description;
+   AddText(ThemeText);
+@@ -2043,31 +2047,60 @@ procedure TOptionsMenu.Load;
+   WhereAmI := '';
+ 
+   // Load widgets from the subclass
+-  YNextWidget := Theme.OptionsSub.Area.Y;
++  if LocalLookEnabled then
++    YNextWidget := 106
++  else
++    YNextWidget := Theme.OptionsSub.Area.Y;
+   LoadWidgets;
+ 
+   // Initialize scrolling if neesssary
+   if (Length(Widgets) > 0) then
+   begin
+     MenuHeight := Round(Widgets[High(Widgets)].Y + Widgets[High(Widgets)].H - Widgets[0].Y);
+-    with ScrollArea do
++    if LocalLookEnabled then
++    begin
++      with ScrollArea do
+       begin
+-        X := Theme.OptionsSub.Area.X;
+-        Y := Theme.OptionsSub.Area.Y;
+-        W := Theme.OptionsSub.Area.W;
+-        H := Min(MenuHeight, Theme.OptionsSub.Area.H);
++        X := 48;
++        Y := 104;
++        W := 700;
++        H := Min(MenuHeight, 374);
+       end;
+-
+-    // Initialize scrolling if the height of all widgets exceeds the defined area
+-    if (MenuHeight > Theme.OptionsSub.Area.H) then
++      if (MenuHeight > 374) then
++      begin
++        Scrollable := True;
++        InitScrollBar;
++      end;
++    end
++    else
+     begin
+-      Scrollable := True;
+-      InitScrollBar;
++      with ScrollArea do
++        begin
++          X := Theme.OptionsSub.Area.X;
++          Y := Theme.OptionsSub.Area.Y;
++          W := Theme.OptionsSub.Area.W;
++          H := Min(MenuHeight, Theme.OptionsSub.Area.H);
++        end;
++
++      // Initialize scrolling if the height of all widgets exceeds the defined area
++      if (MenuHeight > Theme.OptionsSub.Area.H) then
++      begin
++        Scrollable := True;
++        InitScrollBar;
++      end;
+     end;
+   end;
+ 
+   ThemeButtonBack := Theme.OptionsSub.ButtonBack;
+-  ThemeButtonBack.Y := Round(ScrollArea.Y + ScrollArea.H + Theme.OptionsSub.ButtonBackVSpacing);
++  if LocalLookEnabled then
++  begin
++    ThemeButtonBack.X := 36;
++    ThemeButtonBack.Y := 514;
++    ThemeButtonBack.W := 196;
++    ThemeButtonBack.H := 44;
++  end
++  else
++    ThemeButtonBack.Y := Round(ScrollArea.Y + ScrollArea.H + Theme.OptionsSub.ButtonBackVSpacing);
+   AddButton(ThemeButtonBack);
+   AddButtonText(20, 3, Theme.Options.Description[OPTIONS_DESC_INDEX_BACK]);
+   Interaction := 0;
+@@ -2082,11 +2115,22 @@ function TOptionsMenu.AddSelectSlide(const Text: UTF8String; var Data: integer;
+ begin
+   ThemeSelect := Theme.OptionsSub.SelectS;
+   ThemeSelect.Text := Language.Translate(Text);
++  if LocalLookEnabled then
++  begin
++    ThemeSelect.X := 60;
++    ThemeSelect.W := 240;
++    ThemeSelect.SkipX := 16;
++    ThemeSelect.SBGW := 412;
++    ThemeSelect.H := 34;
++  end;
+   ThemeSelect.Y := YNextWidget;
+   Result := AddSelectSlide(ThemeSelect, Data, Values);
+   SelectS := SelectsS[High(SelectsS)];
+   SelectS.Scrollable := True;
+-  Inc(YNextWidget, Round(SelectS.H) + Theme.OptionsSub.WidgetVSpacing);
++  if LocalLookEnabled then
++    Inc(YNextWidget, Round(SelectS.H) + 10)
++  else
++    Inc(YNextWidget, Round(SelectS.H) + Theme.OptionsSub.WidgetVSpacing);
+   NumWidgets := Length(Widgets);
+   SetLength(Widgets, NumWidgets + 1);
+   Widgets[NumWidgets] := SelectS;
+@@ -2098,21 +2142,105 @@ function TOptionsMenu.AddButton(const Text: UTF8String): integer;
+   NumWidgets: integer;
+ begin
+   But := Theme.OptionsSub.Button;
++  if LocalLookEnabled then
++  begin
++    But.X := 60;
++    But.W := 668;
++    But.H := 36;
++  end;
+   But.Y := YNextWidget;
+   if (Length(But.Text) > 0) then
+     But.Text[0].Text := Language.Translate(Text);
+   Result := AddButton(But);
+   Button[Result].Scrollable := True;
+-  Inc(YNextWidget, Round(But.H) + Theme.OptionsSub.WidgetVSpacing);
++  if LocalLookEnabled then
++    Inc(YNextWidget, Round(But.H) + 10)
++  else
++    Inc(YNextWidget, Round(But.H) + Theme.OptionsSub.WidgetVSpacing);
+   NumWidgets := Length(Widgets);
+   SetLength(Widgets, NumWidgets + 1);
+   Widgets[NumWidgets] := Button[Result];
+ end;
+ 
++function TOptionsMenu.DrawBG: boolean;
++begin
++  if LocalLookEnabled then
++  begin
++    DrawHomeBackdrop;
++    Result := true;
++    Exit;
++  end;
++  Result := inherited DrawBG;
++end;
++
+ function TOptionsMenu.DrawFG;
+ var
+-  J: integer;
++  J, Cur: integer;
++  Slide: TSelectSlide;
++  Btn: TButton;
++  Title, ValueText, Caption: UTF8String;
+ begin
++  if LocalLookEnabled then
++  begin
++    Title := Language.Translate(LocalTitleKey);
++    if Title = '' then Title := LocalText('Ajustes', 'Settings');
++    DrawLocalOptionHeader(Title, LocalText('Ajustes', 'Settings'), LocalText('Esc  Volver', 'Esc  Back'));
++
++    Renderer.SetScissorRect(
++      Round(ScrollArea.X * ((ScreenW/RenderW) / Screens) + ((ScreenAct - 1) * (ScreenW / 2))),
++      Round((RenderH - (ScrollArea.Y + ScrollArea.H))*(ScreenH/RenderH)),
++      Round(ScrollArea.W*ScreenW/RenderW),
++      Round(ScrollArea.H*ScreenH/RenderH)
++    );
++    Renderer.ScissorTest := true;
++    for J := 0 to High(Widgets) do
++    begin
++      if Widgets[J] is TSelectSlide then
++      begin
++        Slide := TSelectSlide(Widgets[J]);
++        Cur := Slide.SelectedOption;
++        ValueText := '';
++        if (Cur >= 0) and (Cur <= High(Slide.TextOptT)) then
++          ValueText := Slide.TextOptT[Cur];
++        DrawLocalOptionSlide(Slide.PosX, Slide.TextureSBG.X, Slide.TextureSBG.Y,
++          Slide.TextureSBG.W, Slide.TextureSBG.H, Slide.Text.Text, ValueText,
++          Slide.Selected, Cur > 0, Cur < High(Slide.TextOptT));
++      end
++      else if Widgets[J] is TButton then
++      begin
++        Btn := TButton(Widgets[J]);
++        Caption := '';
++        if Length(Btn.Text) > 0 then Caption := Btn.Text[0].Text;
++        DrawLocalOptionButton(Btn.X, Btn.Y, Btn.W, Btn.H, Caption, Btn.Selected);
++      end
++      else
++        Widgets[J].Draw;
++    end;
++    Renderer.ScissorTest := false;
++
++    if Scrollable then
++      ScrollBar.Draw;
++
++    for J := 0 to High(Button) do
++    begin
++      if (not Button[J].Scrollable) and Button[J].Visible then
++      begin
++        Caption := '';
++        if Length(Button[J].Text) > 0 then Caption := Button[J].Text[0].Text;
++        if Caption = '' then Caption := LocalText('Volver', 'Back');
++        DrawLocalOptionButton(Button[J].X, Button[J].Y, Button[J].W, Button[J].H,
++          Caption, Button[J].Selected);
++      end;
++    end;
++
++    StageLabel(256, 526, 508, 15,
++      LocalText('↑ ↓  Navegar     ← →  Cambiar     Esc  Volver',
++                '↑ ↓  Navigate     ← →  Change     Esc  Back'),
++      StageMuted);
++    Result := true;
++    Exit;
++  end;
++
+   for J := 0 to High(Statics) do
+     Statics[J].Draw;
+   for J := 0 to High(Text) do

@@ -55,6 +55,10 @@ procedure DrawLocalResults(const Title, Artist: UTF8String; Progress: single);
 procedure StageFill(X, Y, W, H: single; const Color: TStageColor);
 procedure StageRoundedFill(X, Y, W, H, Radius: single; const Color: TStageColor; Opacity: single = 1);
 procedure StageCard(X, Y, W, H: single; const Fill, Border: TStageColor);
+procedure StageGlassCard(X, Y, W, H: single; const Fill, Border: TStageColor;
+                         FillAlpha, BorderAlpha: single);
+procedure DrawStageLogo(X, Y, W, H: single);
+procedure DrawHomeBackdrop;
 procedure StageLabel(X, Y, Width, Size: single; const Value: UTF8String;
                      const Color: TStageColor; Bold: boolean = false);
 procedure StageBackdrop(const Section: UTF8String);
@@ -76,6 +80,12 @@ procedure DrawLocalOptions(const DescIDs: array of integer; Selected: integer);
 function LocalOptionsAt(Count: integer; X, Y: real): integer;
 procedure DrawLocalAbout(ShowCredits: boolean; const CreditsText: UTF8String; Selected: integer);
 function LocalAboutAt(X, Y: real): integer;
+procedure DrawLocalOptionHeader(const Title, Subtitle, Hint: UTF8String);
+procedure DrawLocalOptionSlide(LabelX, BoxX, Y, BoxW, H: single;
+  const LabelText, ValueText: UTF8String; Selected, HasPrev, HasNext: boolean);
+procedure DrawLocalOptionButton(X, Y, W, H: single; const Caption: UTF8String; Selected: boolean);
+procedure DrawLocalEdit(Selected: integer);
+function LocalEditAt(X, Y: real): integer;
 
 implementation
 
@@ -625,7 +635,7 @@ end;
 
 procedure DrawLocalHome(Selected: integer);
 const
-  NamesEs: array[0..7] of UTF8String = ('Cantar', 'Party', 'Jukebox',
+  NamesEs: array[0..7] of UTF8String = ('Cantar', 'Party', 'Reproductor',
     'Estadísticas', 'Editor', 'Ajustes', 'Acerca de', 'Salir');
   NamesEn: array[0..7] of UTF8String = ('Sing', 'Party', 'Jukebox',
     'Stats', 'Editor', 'Settings', 'About', 'Quit');
@@ -1077,7 +1087,7 @@ begin
     OPTIONS_DESC_INDEX_WEBCAM:
       begin Title := LocalText('Cámara', 'Webcam'); Subtitle := LocalText('Fondo de webcam en directo', 'Live webcam background'); end;
     OPTIONS_DESC_INDEX_JUKEBOX:
-      begin Title := 'Jukebox'; Subtitle := LocalText('Reproducción de biblioteca', 'Library playback'); end;
+      begin Title := LocalText('Reproductor', 'Jukebox'); Subtitle := LocalText('Reproducción de biblioteca', 'Library playback'); end;
     OPTIONS_DESC_INDEX_BACK:
       begin Title := LocalText('Volver', 'Back'); Subtitle := LocalText('Guardar e ir al inicio', 'Save & return home'); end;
   else
@@ -1209,6 +1219,162 @@ begin
     LabelX := X + Max(14.0, (W - TextWidth(Caption)) / 2);
     StageLabel(LabelX, Y + 13, W - 24, 16, Caption, Color, true);
   end;
+end;
+
+procedure DrawLocalOptionHeader(const Title, Subtitle, Hint: UTF8String);
+var
+  PillW, PillX: single;
+begin
+  StageGlassCard(36, 20, 44, 44, StageHeader, StageBorder, 0.88, 0.75);
+  DrawStageLogo(39, 23, 38, 38);
+  StageLabel(92, 18, 420, 26, Title, StageText, true);
+  StageLabel(92, 50, 420, 14, Subtitle, StageSecondary, true);
+  if Hint <> '' then
+  begin
+    SetFontFamily(0);
+    SetFontStyle(0);
+    SetFontSize(14);
+    PillW := Min(280.0, Max(120.0, TextWidth(Hint) + 28));
+    PillX := 764 - PillW;
+    StageGlassCard(PillX, 26, PillW, 32, StageHeader, StageBorder, 0.76, 0.65);
+    StageLabel(PillX + 14, 33, PillW - 28, 14, Hint, StageMuted);
+  end;
+  StageGlassCard(36, 86, 728, 408, StageHeader, StageBorder, 0.86, 0.78);
+  StageRoundedFill(56, 89, 688, 3, 1.5, StageSecondary);
+end;
+
+procedure DrawLocalOptionSlide(LabelX, BoxX, Y, BoxW, H: single;
+  const LabelText, ValueText: UTF8String; Selected, HasPrev, HasNext: boolean);
+var
+  LabelColor, ValueColor: TStageColor;
+  TextY: single;
+begin
+  if Selected then
+  begin
+    LabelColor := StageText;
+    ValueColor := StageAccent;
+    StageGlassCard(BoxX, Y, BoxW, H, StageSelected, StageAccent, 0.90, 1.0);
+    StageRoundedFill(BoxX + 6, Y + 6, 3, H - 12, 1.5, StageAccent);
+  end
+  else
+  begin
+    LabelColor := StageMuted;
+    ValueColor := StageText;
+    StageGlassCard(BoxX, Y, BoxW, H, StageSurface, StageBorder, 0.82, 0.72);
+  end;
+  TextY := Y + Max(2.0, (H - 18) / 2 - 1);
+  StageLabel(LabelX, TextY, Max(40.0, BoxX - LabelX - 14), 17, LabelText, LabelColor, Selected);
+  StageLabel(BoxX + 28, TextY, Max(40.0, BoxW - 56), 17, ValueText, ValueColor, true);
+  if HasPrev then StageLabel(BoxX + 10, TextY - 2, 16, 19, '‹', StageAccent, true);
+  if HasNext then StageLabel(BoxX + BoxW - 20, TextY - 2, 16, 19, '›', StageAccent, true);
+end;
+
+procedure DrawLocalOptionButton(X, Y, W, H: single; const Caption: UTF8String; Selected: boolean);
+var
+  Color: TStageColor;
+  LabelX, TextY: single;
+begin
+  if Selected then
+  begin
+    StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+    StageRoundedFill(X + 7, Y + 7, 3, H - 14, 1.5, StageAccent);
+    Color := StageAccent;
+  end
+  else
+  begin
+    StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.82, 0.72);
+    Color := StageText;
+  end;
+  SetFontFamily(0);
+  SetFontStyle(1);
+  SetFontSize(16);
+  LabelX := X + Max(16.0, (W - TextWidth(Caption)) / 2);
+  TextY := Y + Max(2.0, (H - 18) / 2 - 1);
+  StageLabel(LabelX, TextY, W - 28, 16, Caption, Color, true);
+end;
+
+procedure EditCardRect(Index: integer; out X, Y, W, H: integer);
+begin
+  Y := 304;
+  H := 138;
+  if Index = 0 then
+  begin
+    X := 36;
+    W := 448;
+  end
+  else
+  begin
+    X := 502;
+    W := 262;
+  end;
+end;
+
+function LocalEditAt(X, Y: real): integer;
+var I, Left, Top, W, H: integer;
+begin
+  for I := 0 to 1 do
+  begin
+    EditCardRect(I, Left, Top, W, H);
+    if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
+  end;
+  Result := -1;
+end;
+
+procedure DrawLocalEdit(Selected: integer);
+var
+  I, X, Y, W, H: integer;
+  Title, Subtitle: UTF8String;
+  Color: TStageColor;
+begin
+  DrawHomeBackdrop;
+  DrawAmbientHeader('Editor', LocalText('Esc  Volver', 'Esc  Back'));
+
+  StageGlassCard(36, 118, 728, 162, StageHeader, StageBorder, 0.86, 0.78);
+  StageRoundedFill(56, 121, 688, 3, 1.5, StageSecondary);
+  StageLabel(60, 140, 680, 14, LocalText('HERRAMIENTAS DE CANCIONES', 'SONG TOOLS'), StageSecondary, true);
+  StageLabel(60, 164, 680, 28,
+    LocalText('Prepara y ajusta tu biblioteca', 'Prepare and fine-tune your library'), StageText, true);
+  StageWrappedText(60, 206, 680, 16, 24,
+    LocalText(
+      'Importa archivos MIDI para crear nuevas canciones de karaoke. Para ajustar notas, tiempos o letras de una canción existente, ábrela desde el selector de canciones y pulsa E.',
+      'Import MIDI files to create new karaoke tracks. To edit notes, timing, or lyrics of an existing song, open it from the song selector and press E.'),
+    StageMuted, 3);
+
+  for I := 0 to 1 do
+  begin
+    EditCardRect(I, X, Y, W, H);
+    if I = 0 then
+    begin
+      Title := LocalText('Convertir desde MIDI', 'Convert from MIDI');
+      Subtitle := LocalText('Importar pistas MIDI y generar karaoke', 'Import MIDI tracks and generate karaoke');
+    end
+    else
+    begin
+      Title := LocalText('Volver al inicio', 'Back to home');
+      Subtitle := LocalText('Regresar al menú principal', 'Return to main menu');
+    end;
+
+    if I = Selected then
+    begin
+      StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.90, 1.0);
+      StageRoundedFill(X + 7, Y + 8, 3, H - 16, 1.5, StageAccent);
+      Color := StageAccent;
+    end
+    else
+    begin
+      StageGlassCard(X, Y, W, H, StageSurface, StageBorder, 0.80, 0.70);
+      Color := StageText;
+    end;
+    if I = 0 then
+      StageLabel(X + 22, Y + 22, W - 40, 13, LocalText('IMPORTADOR', 'IMPORTER'), StageSecondary, true);
+    StageLabel(X + 22, Y + 44, W - 40, 24, Title, Color, true);
+    StageLabel(X + 22, Y + 86, W - 40, 15, Subtitle, StageMuted);
+  end;
+
+  StageLabel(36, 536, 728, 15,
+    LocalText('← →  Navegar     Intro  Abrir     Esc  Volver',
+              '← →  Navigate     Enter  Open     Esc  Back'),
+    StageMuted);
 end;
 
 end.

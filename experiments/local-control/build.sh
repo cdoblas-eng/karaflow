@@ -20,6 +20,7 @@ case "${2:-control}" in
            git apply "$here/selector-menu.patch"
            git apply "$here/players.patch"
            git apply "$here/panels.patch"
+           git apply "$here/options-sub.patch"
            git apply "$here/hidpi.patch"
            mkdir -p game/avatars/karaflow
            cp "$here"/art/avatars/*.png game/avatars/karaflow/

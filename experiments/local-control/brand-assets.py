@@ -118,6 +118,8 @@ def apply(game):
     for language in (game / 'languages').glob('*.ini'):
         original = language.read_bytes()
         updated = ASSIGNMENT.sub(brand_value, original)
+        if language.name == 'Spanish.ini':
+            updated = re.sub(rb'(?m)^([ \t]*SING_OPTIONS_JUKEBOX(?:_DESC)?=)Jukebox\b', rb'\1Reproductor', updated)
         if updated != original:
             language.write_bytes(updated)
     brand = Path(__file__).with_name('art') / 'brand'

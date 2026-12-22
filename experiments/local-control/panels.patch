@@ -51,8 +51,61 @@ index 264d87d..dafb5dd 100644
  constructor TScreenAbout.Create;
  begin
    inherited Create;
+diff --git a/src/screens/UScreenEdit.pas b/src/screens/UScreenEdit.pas
+index b044b95..32204f9 100644
+--- a/src/screens/UScreenEdit.pas
++++ b/src/screens/UScreenEdit.pas
+@@ -47,6 +47,8 @@   TScreenEdit = class(TMenu)
+       constructor Create; override;
+       procedure OnShow; override;
+       function ParseInput(PressedKey: cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
++      function ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean; override;
++      function Draw: boolean; override;
+       procedure SetInteraction(Num: integer); override;
+   end;
+ 
+@@ -58,6 +60,7 @@ implementation
+ uses
+   UGraphic,
+   UHelp,
++  ULocalLook,
+   ULog,
+   UMusic,
+   USkins,
+@@ -114,6 +117,31 @@ function TScreenEdit.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Presse
+   end;
+ end;
+ 
++function TScreenEdit.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
++var Hit: integer;
++begin
++  if not LocalLookEnabled then Exit(inherited ParseMouse(MouseButton, BtnDown, X, Y));
++  Result := true;
++  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
++  if RightMbESC and BtnDown and (MouseButton = SDL_BUTTON_RIGHT) then
++    Exit(ParseInput(SDLK_ESCAPE, 0, true));
++  Hit := LocalEditAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
++  if Hit < 0 then Exit;
++  if Hit <> Interaction then SetInteraction(Hit);
++  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
++end;
++
++function TScreenEdit.Draw: boolean;
++begin
++  if LocalLookEnabled then
++  begin
++    DrawLocalEdit(Interaction);
++    Result := true;
++    Exit;
++  end;
++  Result := inherited Draw;
++end;
++
+ constructor TScreenEdit.Create;
+ begin
+   inherited Create;
 diff --git a/src/screens/UScreenOptions.pas b/src/screens/UScreenOptions.pas
-index 578e929..259c9cf 100644
+index 578e929..6ad9696 100644
 --- a/src/screens/UScreenOptions.pas
 +++ b/src/screens/UScreenOptions.pas
 @@ -69,6 +69,8 @@   TScreenOptions = class(TMenu)
@@ -72,7 +125,15 @@ index 578e929..259c9cf 100644
    ULog,
    UScreenOptionsRecord,
    UWebcam,
-@@ -281,14 +284,47 @@ function TScreenOptions.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Pre
+@@ -134,6 +137,7 @@ function TScreenOptions.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Pre
+         end;
+ 
+       SDLK_T:
++        if not LocalLookEnabled then
+         begin
+           FadeTo(@ScreenOptionsThemes, SoundLib.Start);
+           Exit;
+@@ -281,14 +285,47 @@ function TScreenOptions.ParseInput(PressedKey: cardinal; CharCode: UCS4Char; Pre
              FadeTo(@ScreenMain);
            end;
          end;
@@ -122,6 +183,18 @@ index 578e929..259c9cf 100644
  constructor TScreenOptions.Create;
  
    // TODO: Generalize method and implement it into base code (to be used by every screen/menu)
+@@ -324,7 +361,10 @@ constructor TScreenOptions.Create;
+   AddButtonChecked(Theme.Options.ButtonInput, OPTIONS_DESC_INDEX_INPUT,  ButtonInputIID);
+ 
+   AddButtonChecked(Theme.Options.ButtonLyrics, OPTIONS_DESC_INDEX_LYRICS,  ButtonLyricsIID);
+-  AddButtonChecked(Theme.Options.ButtonThemes, OPTIONS_DESC_INDEX_THEMES,  ButtonThemesIID);
++  if LocalLookEnabled then
++    ButtonThemesIID := High(cardinal)
++  else
++    AddButtonChecked(Theme.Options.ButtonThemes, OPTIONS_DESC_INDEX_THEMES,  ButtonThemesIID);
+   AddButtonChecked(Theme.Options.ButtonRecord, OPTIONS_DESC_INDEX_RECORD,  ButtonRecordIID);
+   AddButtonChecked(Theme.Options.ButtonAdvanced, OPTIONS_DESC_INDEX_ADVANCED,  ButtonAdvancedIID);
+   AddButtonChecked(Theme.Options.ButtonNetwork, OPTIONS_DESC_INDEX_NETWORK,  ButtonNetworkIID);
 diff --git a/src/screens/UScreenStatDetail.pas b/src/screens/UScreenStatDetail.pas
 index 2bfdce7..9b5a50c 100644
 --- a/src/screens/UScreenStatDetail.pas
