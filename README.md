@@ -4,7 +4,7 @@ Karaflow conecta UltraStar Deluxe con una web local para organizar sesiones de k
 
 La primera versión se probó en un Mac M1. La [guía de macOS](release/macos/LEEME.md) explica cómo iniciar una sesión. El [ADR-001](docs/decisions/ADR-001-control-local.md) documenta la integración con USDX, la [ficha del hito 2](docs/milestones/02-servicio-web-local.md) recoge las pruebas de red local y [diseno-interfaz-solar-clash.md](docs/diseno-interfaz-solar-clash.md) documenta la interfaz Solar Clash, tipografía, parches e idiomas.
 
-La versión actual es [Karaflow 0.3.17](https://github.com/cdoblas-eng/karaflow/releases/tag/v0.3.17). Usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [ficha de la versión](docs/releases/0.3.17.md) explica cómo generar el paquete para Apple Silicon. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
+Descarga [Karaflow 1.0.0 para macOS con Apple Silicon](https://github.com/cdoblas-eng/karaflow/releases/tag/1.0.0), descomprime el ZIP y abre **Karaflow.command**. Karaflow usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
 
 ## Construcción y pruebas
 

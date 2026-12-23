@@ -1,4 +1,4 @@
-# Karaflow 0.3.38-dev · Mac con Apple Silicon
+# Karaflow 1.0.0 · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
@@ -18,9 +18,9 @@ La cola admite hasta 30 canciones. En el mando privado, usa **Subir** y **Bajar*
 
 Con el avance automático activado, si la sala queda esperando peticiones, la primera canción nueva inicia una cuenta atrás de tres segundos. Al cancelar una partida, reanuda la cola desde el panel.
 
-Con la sala abierta y la cola vacía, USDX encadena fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo sigue sonando durante la cuenta atrás y se detiene al comenzar el turno.
+Mientras la sala de espera está abierta, USDX encadena siempre fragmentos aleatorios de hasta 15 segundos al 55 % del volumen de reproducción, tanto con la cola vacía como con peticiones en espera o durante la cuenta atrás. Muestra el título y el artista de cada pista. Empieza por el punto de preescucha de la canción si está disponible y por la mitad en los demás casos. La música de fondo se detiene al salir de la sala o al comenzar un turno.
 
-El menú principal, la configuración de jugadores, la sala de espera, el diálogo de salida, Estadísticas, Ajustes (y sus subpaneles), Editor y Acerca de usan el diseño oscuro **Solar Clash** de KaraFlow (naranja solar y cian eléctrico sobre fondo ambiental obsidiana con la tipografía **Plus Jakarta Sans**). En Jugadores, haz clic en un retrato lateral o usa las flechas en **Avatar** para elegirlo y pulsa **Intro** o haz clic en **Confirmar**. Consulta los [créditos de los retratos](AVATARES.md). Por defecto el jugador 1 usa naranja y el jugador 2 cian. En la sala, el próximo turno y el temporizador aparecen en una tarjeta destacada junto al QR. La música de fondo se identifica en esa misma zona cuando la cola está vacía.
+El menú principal, la configuración de jugadores, la sala de espera, el diálogo de salida, Estadísticas, Ajustes (y sus subpaneles), Editor y Acerca de usan el diseño oscuro **Solar Clash** de KaraFlow (naranja solar y cian eléctrico sobre fondo ambiental obsidiana con la tipografía **Plus Jakarta Sans**). En Jugadores, haz clic en un retrato lateral o usa las flechas en **Avatar** para elegirlo y pulsa **Intro** o haz clic en **Confirmar**. Consulta los [créditos de los retratos](AVATARES.md). Por defecto el jugador 1 usa naranja y el jugador 2 cian. En la sala, el próximo turno y el temporizador aparecen en una tarjeta destacada junto al QR. La sala también muestra el título y el artista del fragmento que está sonando.
 
 La interfaz arranca por defecto en español (con **Reproductor** en lugar de Jukebox) y se adapta dinámicamente al inglés si cambias el idioma en **Ajustes → Juego → Idioma**. La opción de **Temas** está desactivada en Ajustes para conservar la apariencia propia de KaraFlow.
 

@@ -43,6 +43,7 @@ type
 const
   LobbyClipSeconds = 15.0;
   LobbyVolume = 0.55;
+  LobbyStallMS = 2000;
 
 var
   ScreenLocalLobby: TScreenLocalLobby;
@@ -51,8 +52,9 @@ var
   HostQrName, LoadedHostQr: UTF8String;
   Rows: array[0..4] of TLobbyRow;
   RowCount, Countdown, CountdownTotal: integer;
-  Deadline, NextPoll, MusicUntil, RetryMusicAt: QWord;
-  Online, QueueEmpty, MusicPlaying: boolean;
+  Deadline, NextPoll, MusicUntil, MusicMovedAt, RetryMusicAt: QWord;
+  MusicLastPos: real;
+  Online, MusicPlaying: boolean;
 
 function SafeImage(const Name: UTF8String): boolean;
 var I: integer;
@@ -82,7 +84,6 @@ begin
   if NowTick < NextPoll then Exit;
   NextPoll := NowTick + 500;
   Online := false;
-  QueueEmpty := false;
   Countdown := -1;
   RowCount := 0;
   QrName := '';
@@ -121,7 +122,6 @@ begin
       Countdown := Obj.Get('countdown', -1);
       CountdownTotal := EnsureRange(Obj.Get('countdownTotal', 10), 1, 10);
       Online := Obj.Get('online', false);
-      QueueEmpty := Obj.Get('queueEmpty', RowCount = 0);
       Name := Obj.Get('qr', '');
       if SafeImage(Name) then QrName := Name;
       Name := Obj.Get('hostQr', '');
@@ -177,7 +177,9 @@ begin
 end;
 
 function PlayLobbyClip(Song: TSong; const FileName: IPath): boolean;
-var AudioLength, TrackStart, TrackEnd, PreviewStart, ClipStart, ClipLength: real;
+var
+  AudioLength, TrackStart, TrackEnd, PreviewStart, ClipStart, ClipLength: real;
+  NowTick: QWord;
 begin
   Result := false;
   if not FileName.IsFile or not AudioPlayback.Open(FileName, nil) then Exit;
@@ -205,7 +207,10 @@ begin
   MusicArtist := Song.Artist;
   LastMusicPath := FileName.ToUTF8;
   MusicPlaying := true;
-  MusicUntil := GetTickCount64 + Round(ClipLength * 1000);
+  NowTick := GetTickCount64;
+  MusicUntil := NowTick + Round(ClipLength * 1000);
+  MusicLastPos := AudioPlayback.Position;
+  MusicMovedAt := NowTick;
   Result := true;
 end;
 
@@ -230,18 +235,30 @@ begin
 end;
 
 procedure UpdateLobbyMusic;
-var NowTick: QWord;
+var
+  NowTick: QWord;
+  CurrentPos: real;
 begin
-  if not InLobby or Assigned(Display.NextScreen) or not Online or
-     (not QueueEmpty and (Countdown < 0)) then
+  if not InLobby or Assigned(Display.NextScreen) then
   begin
     StopLobbyMusic;
     RetryMusicAt := 0;
     Exit;
   end;
   NowTick := GetTickCount64;
-  if MusicPlaying and ((NowTick >= MusicUntil) or AudioPlayback.Finished) then
-    StopLobbyMusic;
+  if MusicPlaying then
+  begin
+    CurrentPos := AudioPlayback.Position;
+    if not IsNan(CurrentPos) and not IsInfinite(CurrentPos) and
+       (Abs(CurrentPos - MusicLastPos) >= 0.05) then
+    begin
+      MusicLastPos := CurrentPos;
+      MusicMovedAt := NowTick;
+    end;
+    if (NowTick >= MusicUntil) or AudioPlayback.Finished or
+       (NowTick >= MusicMovedAt + LobbyStallMS) then
+      StopLobbyMusic;
+  end;
   if not MusicPlaying and (NowTick >= RetryMusicAt) then
   begin
     StartLobbyMusic;
@@ -414,8 +431,8 @@ begin
   if InviteOnly then
   begin
     if Timed then
-      StageLabel(554, 111, 208, 26, Format(LocalText('Siguiente en %d s', 'Next in %d s'), [Seconds]), StageAccent, true)
-    else if MusicPlaying then
+      StageLabel(554, 111, 208, 26, Format(LocalText('Siguiente en %d s', 'Next in %d s'), [Seconds]), StageAccent, true);
+    if MusicPlaying then
       StageLabel(36, 553, 726, 17, MusicTitle + UTF8String(' · ') + MusicArtist, StageSecondary);
   end
   else
