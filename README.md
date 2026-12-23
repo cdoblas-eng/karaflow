@@ -16,7 +16,7 @@ sh release/macos/package.sh ../USDX
 cargo build --locked --manifest-path experiments/local-web/rust/Cargo.toml
 ```
 
-El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. La biblioteca de canciones del usuario se configura en el Mac que ejecuta Karaflow.
+El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. En los paquetes generados con este script, abre **Iniciar KaraFlow** desde la carpeta descomprimida. El motor y el servidor están en `lib`. La biblioteca de canciones del usuario se configura en el Mac que ejecuta Karaflow.
 
 ## Licencias
 

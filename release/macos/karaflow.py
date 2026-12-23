@@ -17,9 +17,9 @@ import subprocess
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parent
-USDX = ROOT / 'KaraFlow.app/Contents/MacOS/ultrastardx'
-LIB = ROOT / 'lib'
+LIB = Path(__file__).resolve().parent
+ROOT = LIB.parent
+USDX = LIB / 'KaraFlow.app/Contents/MacOS/ultrastardx'
 WEB = LIB / 'karaflow-web'
 GUEST_RELAY_PORT = 18766
 HOST_RELAY_PORT = 18767
@@ -116,7 +116,7 @@ def main():
     parser.add_argument('--songs', type=Path, default=Path.home() / 'Music/UltraStar Deluxe')
     parser.add_argument('--input-device', default='UMC204HD 192k')
     parser.add_argument('--short-fixtures', action='store_true', help='Demo con dos pistas de tres segundos')
-    parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--no-browser', action='store_true', help='Abrir el panel solo desde Menú anfitrión')
     parser.add_argument('--suggestions-db', type=Path, help='Usar otro archivo de sugerencias en este arranque')
     parser.add_argument('--song-repository', action='append', default=[],
                         metavar='PROPIETARIO/REPOSITORIO[@RAMA]',
@@ -231,8 +231,15 @@ def run_session(args, version, lock_fd):
         if not args.no_browser:
             subprocess.run(['/usr/bin/open', panel], check=False, timeout=8)
 
+        panel_request = profile / 'open-host-panel'
         next_relay_attempt = 0
         while game.poll() is None and web.poll() is None:
+            if panel_request.exists():
+                panel_request.unlink(missing_ok=True)
+                try:
+                    subprocess.run(['/usr/bin/open', panel], check=True, timeout=8)
+                except (OSError, subprocess.SubprocessError) as error:
+                    print(f'No se pudo abrir el panel: {error}', file=sys.stderr)
             if (public_mode and (relay is None or relay.poll() is not None)
                     and time.monotonic() >= next_relay_attempt):
                 relay = open_guest_relay(args, profile)

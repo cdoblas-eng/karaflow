@@ -190,30 +190,66 @@ index fdaa77d..5db6c6c 100644
    I: integer;
 --- a/src/screens/UScreenMain.pas
 +++ b/src/screens/UScreenMain.pas
-@@ -78,2 +78,3 @@
+@@ -50,4 +50,8 @@
+
+   TScreenMain = class(TMenu)
++  private
++    HostSelected: boolean;
++    function HomeSelection: integer;
++    procedure SelectHome(Index: integer);
+   public
+     TextDescription:     integer;
+@@ -77,4 +81,5 @@
+   ULanguage,
    ULog,
 +  ULocalLook,
    UNote,
-@@ -154,4 +155,18 @@
+   UParty,
+@@ -84,4 +89,17 @@
+   UUnicodeUtils;
+
++function TScreenMain.HomeSelection: integer;
++begin
++  if HostSelected then Exit(HostMenuIndex);
++  Result := Interaction;
++end;
++
++procedure TScreenMain.SelectHome(Index: integer);
++begin
++  // The host card has no corresponding button in the USDX theme.
++  HostSelected := Index = HostMenuIndex;
++  if not HostSelected and (Index <> Interaction) then SetInteraction(Index);
++end;
++
+ function TScreenMain.ParseInput(PressedKey: Cardinal; CharCode: UCS4Char;
+   PressedDown: boolean): boolean;
+@@ -153,4 +171,24 @@
+       end;
      end;
 +
 +    if LocalLookEnabled then
 +      case PressedKey of
++        SDLK_RETURN:
++          if HostSelected then
++          begin
++            RequestHostPanel;
++            Exit;
++          end;
 +        SDLK_DOWN, SDLK_RIGHT:
 +          begin
-+            SetInteraction((Interaction + 1) mod 8);
++            SelectHome((HomeSelection + 1) mod (HostMenuIndex + 1));
 +            Exit;
 +          end;
 +        SDLK_UP, SDLK_LEFT:
 +          begin
-+            SetInteraction((Interaction + 7) mod 8);
++            SelectHome((HomeSelection + HostMenuIndex) mod (HostMenuIndex + 1));
 +            Exit;
 +          end;
 +      end;
 
      // check special keys
-     case PressedKey of
-@@ -274,4 +289,11 @@
+@@ -273,6 +311,13 @@
+ function TScreenMain.ParseMouse(MouseButton: integer; BtnDown: boolean; X, Y: integer): boolean;
  begin
 -  // default mouse behaviour
 -  Result := inherited ParseMouse(MouseButton, BtnDown, X, Y);
@@ -224,16 +260,17 @@ index fdaa77d..5db6c6c 100644
 +  if (ScreenW <= 0) or (ScreenH <= 0) then Exit;
 +  X := LocalHomeAt(X * 800.0 / ScreenW, Y * 600.0 / ScreenH);
 +  if X < 0 then Exit;
-+  if X <> Interaction then SetInteraction(X);
++  SelectHome(X);
 +  if BtnDown and (MouseButton = SDL_BUTTON_LEFT) then Result := ParseInput(SDLK_RETURN, 0, true);
  end;
-@@ -327,5 +349,10 @@
+
+@@ -327,5 +372,10 @@
  function TScreenMain.Draw: boolean;
  begin
 -  Result := inherited Draw;
 +  if LocalLookEnabled then
 +  begin
-+    DrawLocalHome(Interaction);
++    DrawLocalHome(HomeSelection);
 +    Result := true;
 +  end
 +  else Result := inherited Draw;

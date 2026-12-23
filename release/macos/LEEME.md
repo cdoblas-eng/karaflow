@@ -1,14 +1,14 @@
 # Karaflow 1.0.0 · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
-2. Descomprime el ZIP completo y abre **Karaflow.command**. Se iniciará USDX y se abrirá el panel del anfitrión en el navegador. Si cierras el navegador, el panel sigue disponible en la dirección que imprime el lanzador.
-3. Escanea el QR **Mando privado** de la pantalla principal de KaraFlow con tu móvil. En una sesión local, conecta el móvil a la misma Wi‑Fi. Con el mando privado por HTTPS, puedes usar los datos móviles u otra red. Desde el mando pulsa **Preparar jugadores**, **Confirmar 2 jugadores** y **Abrir sala en la tele**. Los invitados usan el QR de la sala. Cuando haya una petición, pulsa **Iniciar turno** desde el mando.
+2. Descomprime el ZIP completo y abre **Iniciar KaraFlow**, el icono de los micrófonos. Se abrirá directamente la pantalla principal del karaoke. Mantén el lanzador junto a la carpeta `lib`, que contiene el motor y el servidor.
+3. Escanea el QR **Menú anfitrión** de la pantalla principal de KaraFlow con tu móvil. En una sesión local, conecta el móvil a la misma Wi‑Fi. Con el mando privado por HTTPS, puedes usar los datos móviles u otra red. Desde el mando pulsa **Preparar jugadores**, **Confirmar 2 jugadores** y **Abrir sala en la tele**. Para abrir el panel completo en el navegador del Mac, haz clic en la tarjeta **Menú anfitrión** o selecciónala con las flechas y pulsa Intro. Los invitados usan el QR de la sala. Cuando haya una petición, pulsa **Iniciar turno** desde el mando.
 4. En el móvil, alterna entre **Buscar** y **Cola** desde la barra inferior. Busca por título o artista y pulsa **Filtros** para desplegar las opciones. Cada página muestra hasta cinco canciones. Pide la versión deseada. El botón queda marcado **En cola** hasta que termine el turno. En el Mac, inicia el primero y activa **Iniciar el siguiente turno automáticamente** si quieres que la cola avance sola. Después de los marcadores, USDX pasa a la sala. Si hay un siguiente turno programado, se muestra la cuenta atrás.
-5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio. Ctrl+C en la terminal cierra la sesión.
+5. Cierra la ventana de USDX al terminar. El lanzador detendrá también el servicio.
 
 USDX lee las canciones directamente de `~/Music/UltraStar Deluxe` o de la carpeta indicada con `--songs`. La configuración de USDX se guarda en un perfil temporal aparte. Las peticiones se guardan en memoria durante esa sesión. Al iniciar otra sesión se crea un QR nuevo y la cola empieza vacía. La reproducción usa la salida de audio que esté configurada en macOS.
 
-Karaflow admite una sesión por usuario de macOS. Si vuelves a abrir el lanzador, aparece un aviso para seguir usando la sesión abierta. Cierra la ventana de USDX o pulsa Ctrl+C en la terminal de esa sesión para iniciar otra.
+Karaflow admite una sesión por usuario de macOS. Cierra la ventana de USDX para iniciar otra sesión. Si arrancaste desde Terminal, también puedes pulsar Ctrl+C.
 
 Durante una partida, **Saltar y continuar** abre la sala después de los marcadores y, si hay una canción en espera, empieza ese turno tras diez segundos. La sala muestra los segundos y una barra de progreso. **Cancelar** cierra la partida y deja las peticiones en espera. La preferencia de avance automático se conserva para los siguientes turnos.
 
@@ -37,13 +37,13 @@ En el panel del Mac, **Añadir canciones** busca y descarga paquetes Creative Co
 Si el Mac está en una interfaz distinta de la Wi‑Fi habitual o usas otra biblioteca, puedes arrancar desde Terminal con opciones:
 
 ```sh
-./Karaflow.command --songs "/ruta/a/canciones" --guest-address 192.168.1.145
+./lib/Karaflow.command --songs "/ruta/a/canciones" --guest-address 192.168.1.145
 ```
 
-Ejecuta `./Karaflow.command --help` para ver las opciones de dispositivo, prueba corta y acceso limitado al Mac. La prueba corta requiere FFmpeg. El lanzador necesita Python 3.9 o posterior. El paquete incluye el servidor Axum, que genera el QR de invitación. Usa la invitación solo en una red local de confianza.
+Ejecuta `./lib/Karaflow.command --help` para ver las opciones de dispositivo, prueba corta y acceso limitado al Mac. La prueba corta requiere FFmpeg. El lanzador necesita Python 3.9 o posterior. El paquete incluye el servidor Axum, que genera el QR de invitación. Usa la invitación solo en una red local de confianza.
 
 Para añadir un catálogo público de GitHub, pasa `--song-repository PROPIETARIO/REPOSITORIO@RAMA` una vez por repositorio. Cada canción debe tener su TXT y su audio en la misma carpeta del repositorio.
 
-En una sesión por Internet, comparte el enlace o el QR de invitados del panel. Los invitados pueden buscar en los repositorios y pulsar **Solicitar descarga**. Desde **Revisar sugerencias**, pulsa **Aprobar y descargar** para guardar la canción. El Mac debe seguir conectado y con KaraFlow abierto. El panel completo del anfitrión se abre en el Mac. Usa el QR **Mando privado** para los controles móviles. Si al arrancar el servidor del túnel no está disponible, el lanzador cambia automáticamente a modo red local (Wi‑Fi) o solo en el Mac si no hay red local.
+En una sesión por Internet, comparte el enlace o el QR de invitados del panel. Los invitados pueden buscar en los repositorios y pulsar **Solicitar descarga**. Desde **Revisar sugerencias**, pulsa **Aprobar y descargar** para guardar la canción. El Mac debe seguir conectado y con KaraFlow abierto. El panel completo del anfitrión se abre en el Mac. Usa el QR **Menú anfitrión** para los controles móviles. Si al arrancar el servidor del túnel no está disponible, el lanzador cambia automáticamente a modo red local (Wi‑Fi) o solo en el Mac si no hay red local.
 
 Este paquete se preparó y verificó en el Mac M1. La aplicación está firmada localmente y el paquete carece de notarización. Se incluye el código fuente del motor con los cambios de Karaflow en `Fuentes.tar.gz`.

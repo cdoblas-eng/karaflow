@@ -172,6 +172,34 @@ class RelayFallbackTest(unittest.TestCase):
                 code = karaflow.run_session(args, '0.3.38-dev', 0)
             return code, spawned[1], output.getvalue(), reconnect_relay
 
+    def test_host_panel_opens_only_on_request_and_server_stops_with_game(self):
+        args = make_args(public=False, remote=False)
+        args.host_only = True
+        game = FakeProcess(poll_sequence=[None, None, None, 0])
+        web = FakeProcess(returncode=None)
+        panel = 'http://127.0.0.1:54321'
+        with tempfile.TemporaryDirectory() as tmp:
+            request = Path(tmp) / 'open-host-panel'
+
+            def session_ticks():
+                browser.assert_not_called()
+                request.touch()
+                yield
+                self.assertTrue(browser.called)
+                yield
+                yield
+
+            with mock.patch.object(karaflow.subprocess, 'Popen', side_effect=[game, web]), \
+                 mock.patch.object(karaflow, 'read_startup', side_effect=[tmp, panel]), \
+                 mock.patch.object(karaflow, 'wait_for_adapter'), \
+                 mock.patch.object(karaflow.subprocess, 'run') as browser, \
+                 mock.patch.object(karaflow.time, 'sleep', side_effect=session_ticks()), \
+                 mock.patch('sys.stdout', io.StringIO()):
+                self.assertEqual(karaflow.run_session(args, '1.0.0', 0), 0)
+            browser.assert_called_once_with(['/usr/bin/open', panel], check=True, timeout=8)
+            self.assertFalse(request.exists())
+            self.assertTrue(web.stopped)
+
     def test_run_session_falls_back_to_wifi_when_vps_down(self):
         code, web_cmd, stdout, reconnect_relay = self._run_session_scenario(
             (None, 'HTTPS no accesible: timed out'), '192.168.1.145'

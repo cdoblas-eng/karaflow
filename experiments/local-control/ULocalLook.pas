@@ -12,6 +12,7 @@ type
   end;
 
 const
+  HostMenuIndex = 8;
   StageBase: TStageColor = (R: 0.039; G: 0.059; B: 0.086);
   StageHeader: TStageColor = (R: 0.067; G: 0.094; B: 0.137);
   StageSurface: TStageColor = (R: 0.086; G: 0.125; B: 0.188);
@@ -64,6 +65,7 @@ procedure StageLabel(X, Y, Width, Size: single; const Value: UTF8String;
 procedure StageBackdrop(const Section: UTF8String);
 procedure DrawLocalHome(Selected: integer);
 function LocalHomeAt(X, Y: real): integer;
+procedure RequestHostPanel;
 procedure DrawLocalPopupCheck(const Message, YesLabel, NoLabel: UTF8String; Selected: integer);
 function LocalPopupCheckAt(X, Y: real): integer;
 function LocalPopupCheckMessage(const Key, Fallback: UTF8String): UTF8String;
@@ -590,6 +592,17 @@ begin
   end;
 end;
 
+procedure RequestHostPanel;
+var
+  DirectoryName: string;
+  Handle: THandle;
+begin
+  DirectoryName := GetEnvironmentVariable('KARAFLOW_LOBBY_DIR');
+  if DirectoryName = '' then Exit;
+  Handle := FileCreate(IncludeTrailingPathDelimiter(DirectoryName) + 'open-host-panel');
+  if Handle <> THandle(-1) then FileClose(Handle);
+end;
+
 procedure HomeRect(Index: integer; out X, Y, W, H: integer);
 begin
   case Index of
@@ -614,6 +627,13 @@ begin
       W := 282;
       H := 125;
     end;
+    HostMenuIndex:
+    begin
+      X := 482;
+      Y := 12;
+      W := 282;
+      H := 116;
+    end;
   else
     W := 136;
     H := 54;
@@ -625,7 +645,7 @@ end;
 function LocalHomeAt(X, Y: real): integer;
 var I, Left, Top, W, H: integer;
 begin
-  for I := 0 to 7 do
+  for I := 0 to HostMenuIndex do
   begin
     HomeRect(I, Left, Top, W, H);
     if (X >= Left) and (X < Left + W) and (Y >= Top) and (Y < Top + H) then Exit(I);
@@ -647,8 +667,6 @@ const
     'Free karaoke · 1 or 2 microphones',
     'Round-based competition',
     'Play through your library');
-  HostTop = 12;
-  HostHeight = 116;
   QrMaxSize = 104;
 var
   I, X, Y, W, H: integer;
@@ -663,18 +681,22 @@ begin
   StageLabel(92, 28, 260, 24, 'KaraFlow', StageText, true);
   StageLabel(92, 56, 260, 15, LocalText('Empieza a cantar', 'Start singing'), StageSecondary, true);
 
-  HomeRect(1, X, Y, W, H);
+  HomeRect(HostMenuIndex, X, Y, W, H);
   Ratio := (RenderW / RenderH) * (ScreenH / ScreenW);
   QrW := Min(QrMaxSize, QrMaxSize * Ratio);
   QrH := QrW / Ratio;
   QrX := X + W - 8 - QrW;
   TextWidth := QrX - X - 30;
-  StageGlassCard(X, HostTop, W, HostHeight, StageHeader, StageBorder, 0.90, 0.75);
-  StageLabel(X + 20, 39, TextWidth, 19, LocalText('Mando privado', 'Private remote'), StageText, true);
-  if DrawPrivateHostQr(QrX, HostTop + (HostHeight - QrH) / 2, QrW, QrH) then
-    StageLabel(X + 20, 68, TextWidth, 14, LocalText('Escanea con tu móvil', 'Scan with your phone'), StageSecondary)
+  if Selected = HostMenuIndex then
+    StageGlassCard(X, Y, W, H, StageSelected, StageAccent, 0.88, 1.0)
   else
-    StageLabel(X + 20, 68, W - 40, 14, LocalText('QR no disponible', 'QR unavailable'), StageMuted);
+    StageGlassCard(X, Y, W, H, StageHeader, StageBorder, 0.90, 0.75);
+  StageLabel(X + 20, 32, TextWidth, 18, LocalText('Menú anfitrión', 'Host menu'), StageText, true);
+  if DrawPrivateHostQr(QrX, Y + (H - QrH) / 2, QrW, QrH) then
+    StageLabel(X + 20, 60, TextWidth, 14, LocalText('Escanea con tu móvil', 'Scan with your phone'), StageSecondary)
+  else
+    StageLabel(X + 20, 60, TextWidth, 14, LocalText('QR no disponible', 'QR unavailable'), StageMuted);
+  StageLabel(X + 20, 86, TextWidth, 14, LocalText('Abrir en el Mac', 'Open on Mac'), StageAccent, true);
 
   for I := 0 to High(NamesEs) do
   begin
