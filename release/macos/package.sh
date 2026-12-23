@@ -48,25 +48,26 @@ done
 stage=$(mktemp -d "$out/.karaflow-package.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 destination="$stage/$name"
-launcher="$destination/Iniciar KaraFlow.app"
-mkdir -p "$destination/lib/local-control" "$launcher/Contents/MacOS" "$launcher/Contents/Resources"
-install -m 755 "$here/launcher.sh" "$launcher/Contents/MacOS/karaflow"
+launcher="$destination/KaraFlow.app"
+resources="$launcher/Contents/Resources"
+helpers="$launcher/Contents/Helpers"
+mkdir -p "$helpers" "$launcher/Contents/MacOS" "$resources/local-control"
+xcrun clang -arch arm64 -framework Foundation "$here/launcher.m" -o "$launcher/Contents/MacOS/karaflow"
 cp "$here/launcher.plist" "$launcher/Contents/Info.plist"
 plutil -insert CFBundleShortVersionString -string "${version%%-*}" "$launcher/Contents/Info.plist"
 cp "$root/experiments/local-control/art/brand/karaflow.icns" "$launcher/Contents/Resources/"
-codesign --sign - "$launcher"
 target=${CARGO_TARGET_DIR:-"$stage/target"}
 cargo build --locked --release --manifest-path "$root/experiments/local-web/rust/Cargo.toml" --target-dir "$target"
-install -m 755 "$target/release/karaflow-web" "$destination/lib/karaflow-web"
-test "$(lipo -archs "$destination/lib/karaflow-web")" = arm64
-ditto "$app" "$destination/lib/KaraFlow.app"
-cp "$here/Karaflow.command" "$here/karaflow.py" "$destination/lib/"
+install -m 755 "$target/release/karaflow-web" "$helpers/karaflow-web"
+test "$(lipo -archs "$helpers/karaflow-web")" = arm64
+ditto "$app" "$helpers/KaraFlow.app"
+cp "$here/karaflow.py" "$here/VERSION" "$resources/"
 cp "$here/LEEME.md" "$here/VERSION" "$destination/"
 cp "$root/LICENCIAS.md" "$destination/"
 cp "$root/experiments/local-control/art/avatars/README.md" "$destination/AVATARES.md"
 cp -R "$root/licenses" "$destination/"
-cp "$root/experiments/local-control/control.py" "$destination/lib/local-control/"
-cp "$root/experiments/local-web/song_sources.py" "$destination/lib/"
+cp "$root/experiments/local-control/control.py" "$resources/local-control/"
+cp "$root/experiments/local-web/song_sources.py" "$resources/"
 git -C "$upstream" show "$revision:LICENSE" > "$destination/LICENSE-USDX.txt"
 git -C "$upstream" show "$revision:COPYRIGHT.txt" > "$destination/COPYRIGHT-USDX.txt"
 
@@ -105,8 +106,10 @@ cp -R "$root/licenses" "$stage/fuentes/Karaflow/"
 tar --exclude='__pycache__' -czf "$destination/Fuentes.tar.gz" -C "$stage/fuentes" USDX Karaflow
 printf 'Karaflow %s\nUSDX %s\nArquitectura ARM64\n' "$version" "$revision" > "$destination/BUILD.txt"
 
+codesign --force --sign - "$helpers/karaflow-web"
+codesign --force --sign - "$launcher"
 codesign --verify --deep --strict "$launcher"
-codesign --verify --deep --strict "$destination/lib/KaraFlow.app"
+codesign --verify --deep --strict "$helpers/KaraFlow.app"
 ditto -c -k --sequesterRsrc --keepParent "$destination" "$stage/$name.zip"
 (cd "$stage" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
 mv "$destination" "$package"

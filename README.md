@@ -4,7 +4,7 @@ Karaflow conecta UltraStar Deluxe con una web local para organizar sesiones de k
 
 La primera versión se probó en un Mac M1. La [guía de macOS](release/macos/LEEME.md) explica cómo iniciar una sesión. El [ADR-001](docs/decisions/ADR-001-control-local.md) documenta la integración con USDX, la [ficha del hito 2](docs/milestones/02-servicio-web-local.md) recoge las pruebas de red local y [diseno-interfaz-solar-clash.md](docs/diseno-interfaz-solar-clash.md) documenta la interfaz Solar Clash, tipografía, parches e idiomas.
 
-Descarga [KaraFlow 1.0.1 para macOS con Apple Silicon](https://github.com/cdoblas-eng/karaflow/releases/tag/1.0.1), descomprime el ZIP y abre **Iniciar KaraFlow**. Karaflow usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
+Descarga [KaraFlow 1.0.2 para macOS con Apple Silicon](https://github.com/cdoblas-eng/karaflow/releases/tag/1.0.2), descomprime el ZIP y abre **KaraFlow.app**. Karaflow usa Rust con Axum para servir la web local y gestionar el catálogo, la cola y la sesión de USDX. La [guía del servidor](experiments/local-web/README.md) incluye el arranque y las pruebas de compatibilidad.
 
 ## Construcción y pruebas
 
@@ -16,7 +16,7 @@ sh release/macos/package.sh ../USDX
 cargo build --locked --manifest-path experiments/local-web/rust/Cargo.toml
 ```
 
-El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. En los paquetes generados con este script, abre **Iniciar KaraFlow** desde la carpeta descomprimida. El motor y el servidor están en `lib`. La biblioteca de canciones del usuario se configura en el Mac que ejecuta Karaflow.
+El empaquetado deja el ZIP y su suma SHA-256 en `dist/`. En los paquetes generados con este script, abre **KaraFlow.app** desde la carpeta descomprimida. El motor y el servidor están dentro de la aplicación. La biblioteca de canciones del usuario se configura en el Mac que ejecuta Karaflow.
 
 ## Licencias
 

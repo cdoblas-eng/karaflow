@@ -18,9 +18,9 @@ import sys
 import time
 
 LIB = Path(__file__).resolve().parent
-ROOT = LIB.parent
-USDX = LIB / 'KaraFlow.app/Contents/MacOS/ultrastardx'
-WEB = LIB / 'karaflow-web'
+HELPERS = LIB.parent / 'Helpers'
+USDX = HELPERS / 'KaraFlow.app/Contents/MacOS/ultrastardx'
+WEB = HELPERS / 'karaflow-web'
 GUEST_RELAY_PORT = 18766
 HOST_RELAY_PORT = 18767
 PUBLIC_HTTPS_PORT = 443
@@ -130,7 +130,7 @@ def main():
     parser.add_argument('--public-host-remote', action='store_true',
                         help='Habilitar el mando privado del anfitrión por HTTPS')
     args = parser.parse_args()
-    version = (ROOT / 'VERSION').read_text(encoding='ascii').strip()
+    version = (LIB / 'VERSION').read_text(encoding='ascii').strip()
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         parser.error('Este paquete está preparado para macOS ARM64')
     if sys.version_info < (3, 9):

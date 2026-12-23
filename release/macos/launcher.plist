@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Iniciar KaraFlow</string>
+    <string>KaraFlow</string>
     <key>CFBundleName</key>
-    <string>Iniciar KaraFlow</string>
+    <string>KaraFlow</string>
     <key>CFBundleExecutable</key>
     <string>karaflow</string>
     <key>CFBundleIconFile</key>
@@ -14,6 +14,8 @@
     <string>com.cdoblas-eng.karaflow.launcher</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>KaraFlow usa el micrófono para detectar las notas que cantas.</string>
     <key>LSUIElement</key>
     <true/>
 </dict>
