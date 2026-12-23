@@ -1,4 +1,4 @@
-# Karaflow 1.0.0 · Mac con Apple Silicon
+# KaraFlow 1.0.1 · Mac con Apple Silicon
 
 1. Conecta el Mac, el móvil y el televisor como en una sesión habitual. Para cantar con dos micrófonos, conecta la UMC204HD antes de arrancar.
 2. Descomprime el ZIP completo y abre **Iniciar KaraFlow**, el icono de los micrófonos. Se abrirá directamente la pantalla principal del karaoke. Mantén el lanzador junto a la carpeta `lib`, que contiene el motor y el servidor.
