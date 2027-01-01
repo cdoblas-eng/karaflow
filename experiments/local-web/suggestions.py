@@ -66,7 +66,7 @@ class Suggestions:
                                        (existing['id'], guest_key)).fetchone():
                 return {'code': 'already-suggested'}, 200
             if db.execute('SELECT COUNT(*) FROM votes WHERE guest_key = ?', (guest_key,)).fetchone()[0] >= MAX_PER_GUEST:
-                return {'code': 'suggestion-limit'}, 429
+                return {'code': 'suggestion-limit', 'limit': MAX_PER_GUEST}, 429
             if existing:
                 suggestion_id = existing['id']
                 db.execute('UPDATE suggestions SET last_suggested = ? WHERE id = ?', (now, suggestion_id))

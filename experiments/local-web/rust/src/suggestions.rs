@@ -18,6 +18,8 @@ use std::{
     time::Duration,
 };
 
+const MAX_SUGGESTIONS_PER_GUEST: i64 = 20;
+
 pub struct Store(PathBuf);
 
 #[derive(Deserialize)]
@@ -160,8 +162,11 @@ impl Store {
             [&guest],
             |row| row.get(0),
         )?;
-        if count >= 20 {
-            return Ok(code(429, "suggestion-limit"));
+        if count >= MAX_SUGGESTIONS_PER_GUEST {
+            return Ok((
+                429,
+                json!({"code": "suggestion-limit", "limit": MAX_SUGGESTIONS_PER_GUEST}),
+            ));
         }
         let id = if let Some(id) = existing {
             tx.execute(

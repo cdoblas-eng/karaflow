@@ -44,6 +44,9 @@ class CatalogSearch {
     this.key = '';
     this.serial = 0;
     this.timer = null;
+    this.controller = null;
+    this.failed = false;
+    this.retryAfter = 0;
     this.input.addEventListener('input', () => this.load(0, 180));
     this.previous.addEventListener('click', () => this.goToOffset(Math.max(0, this.offset - this.pageSize)));
     this.next.addEventListener('click', () => this.goToOffset(this.offset + this.pageSize));
@@ -70,14 +73,24 @@ class CatalogSearch {
 
   update(state) {
     const key = state?.catalogRevision ? state.instance + ':' + state.catalogRevision : '';
-    if (key === this.key) return;
+    if (key === this.key) {
+      if (key && this.failed && !this.controller && !this.timer && Date.now() >= this.retryAfter) {
+        this.load(this.offset);
+      }
+      return;
+    }
     this.key = key;
     this.facetsKey = '';
+    this.failed = false;
+    this.retryAfter = 0;
     this.panel.hidden = !key;
     if (key) this.load(0);
     else {
       this.serial += 1;
       clearTimeout(this.timer);
+      this.timer = null;
+      this.controller?.abort();
+      this.controller = null;
       this.results = [];
       this.summary.textContent = '';
       if (this.pageIndicator) this.pageIndicator.textContent = '';
@@ -111,14 +124,22 @@ class CatalogSearch {
   load(offset, delay = 0) {
     if (!this.key) return;
     clearTimeout(this.timer);
+    this.timer = null;
+    this.controller?.abort();
+    this.controller = null;
     const serial = ++this.serial;
     this.offset = offset;
+    this.failed = false;
     this.results = [];
     this.previous.disabled = this.next.disabled = true;
     this.summary.textContent = 'Buscando canciones…';
     if (this.pageIndicator) this.pageIndicator.textContent = '';
     this.onChange();
     this.timer = setTimeout(async () => {
+      this.timer = null;
+      const controller = new AbortController();
+      this.controller = controller;
+      const timeout = setTimeout(() => controller.abort(), 6000);
       try {
         const query = new URLSearchParams({
           q: this.input.value.trim(),
@@ -129,7 +150,7 @@ class CatalogSearch {
         if (this.genre?.value) query.set('genre', this.genre.value);
         if (this.decade?.value) query.set('decade', this.decade.value);
         if (this.format?.value) query.set('format', this.format.value);
-        const response = await this.request('/api/catalog?' + query);
+        const response = await this.request('/api/catalog?' + query, controller.signal);
         if (!response.ok) throw new Error('Búsqueda no disponible');
         const page = await response.json();
         if (serial !== this.serial) return;
@@ -164,7 +185,12 @@ class CatalogSearch {
           : 'No hay canciones que coincidan.';
       } catch {
         if (serial !== this.serial) return;
+        this.failed = true;
+        this.retryAfter = Date.now() + 2000;
         this.summary.textContent = 'No se pudo consultar el catálogo. Vuelve a buscar.';
+      } finally {
+        clearTimeout(timeout);
+        if (this.controller === controller) this.controller = null;
       }
       this.onChange();
     }, delay);

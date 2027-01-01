@@ -17,6 +17,7 @@ const phases = {
   loading: 'Preparando la canción…',
   playing: 'Cantando',
   paused: 'Partida en pausa',
+  resuming: 'Reanudando partida…',
   results: 'Resultados en KaraFlow.',
   transition: 'KaraFlow está cambiando de pantalla.',
   offline: 'KaraFlow no está disponible.',
@@ -38,11 +39,48 @@ const errors = {
   'selection-failed': 'KaraFlow no pudo seleccionar esa variante.',
   'stale-run': 'Ese turno ya terminó.',
   'stop-blocked': 'KaraFlow está cambiando de pantalla o tiene un aviso abierto. Inténtalo de nuevo cuando puedas cantar.',
-  'queue-limit': 'La cola alcanzó su límite.',
   'already-queued': 'Esta canción ya está en la cola.',
   'turn-in-progress': 'Ese turno ya está en curso.',
   'stop-unavailable': 'Esta copia de KaraFlow no admite el control de fin de turno.',
 };
+
+function setNotice(text, kind = 'info') {
+  elements.notice.textContent = text;
+  if (!text) {
+    delete elements.notice.dataset.kind;
+    elements.notice.setAttribute('role', 'status');
+    return;
+  }
+  elements.notice.dataset.kind = kind;
+  elements.notice.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  if (kind === 'error') {
+    const rect = elements.notice.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      elements.notice.scrollIntoView({block: 'nearest'});
+    }
+  }
+}
+
+function formatError(data, fallback = 'No se pudo completar la orden.') {
+  const code = data?.code;
+  const limit = Number.isInteger(data?.limit) ? data.limit : null;
+  if (code === 'queue-limit') {
+    return limit
+      ? `La cola está llena (máximo ${limit} canciones). Espera a que termine una o quita alguna de la cola.`
+      : 'La cola está llena. Espera a que termine una canción o quita alguna de la cola.';
+  }
+  if (code === 'session-request-limit') {
+    return limit
+      ? `Esta sesión alcanzó el límite de ${limit} peticiones. Reinicia KaraFlow para aceptar más.`
+      : 'Esta sesión alcanzó el límite de peticiones. Reinicia KaraFlow para aceptar más.';
+  }
+  if (code === 'guest-queue-limit') {
+    return limit
+      ? `Se alcanzó el límite de ${limit} canciones por invitado en la cola.`
+      : 'Se alcanzó el límite de canciones por invitado en la cola.';
+  }
+  return errors[code] ?? fallback;
+}
 let state = null;
 let pending = null;
 let sending = false;
@@ -51,7 +89,7 @@ let togglingAuto = false;
 let catalogKey;
 let queueKey;
 const songButtons = [];
-const search = new CatalogSearch(route => fetch(route), render);
+const search = new CatalogSearch((route, signal) => fetch(route, {signal}), render);
 
 function render() {
   elements.phase.textContent = state ? phases[state.phase] : 'KaraFlow no está disponible.';
@@ -116,7 +154,7 @@ function render() {
   elements.active.textContent = state?.active
     ? `Partida ${state.active.runId} · ${(Math.max(0, state.active.positionMs) / 1000).toFixed(1)} s`
     : 'Ninguna partida activa observada.';
-  elements['run-controls'].hidden = !state?.active || !['playing', 'paused'].includes(state.phase);
+  elements['run-controls'].hidden = !state?.active || !['playing', 'paused', 'resuming'].includes(state.phase);
   elements['pause-run'].textContent = state?.phase === 'paused' ? 'Reanudar' : 'Pausar';
   elements['pause-run'].disabled = elements['skip-run'].disabled = elements['cancel-run'].disabled = sending || Boolean(pending);
   elements.last.textContent = state?.last
@@ -194,7 +232,7 @@ async function start() {
   const ending = ['skip', 'cancel'].includes(command.body.action);
   sending = true;
   startRevision += 1;
-  elements.notice.textContent = '';
+  setNotice('');
   render();
   try {
     const response = await fetch(command.route, {
@@ -210,23 +248,27 @@ async function start() {
     if (data.code === 'accepted') {
       // Hold further clicks until a fresh snapshot shows engine availability.
       state = null;
-      elements.notice.textContent = `Inicio aceptado · Partida ${data.runId}.`;
+      setNotice(`Inicio aceptado · Partida ${data.runId}.`, 'ok');
     } else if (data.code === 'discarded') {
-      elements.notice.textContent = 'Petición retirada.';
+      setNotice('Petición retirada.', 'ok');
     } else if (response.ok && data.turn) {
-      elements.notice.textContent = 'Canción añadida a la cola.';
-    } else if (data.code === 'paused' || data.code === 'playing') {
-      elements.notice.textContent = data.code === 'paused' ? 'Partida en pausa.' : 'Partida reanudada.';
+      setNotice('Canción añadida a la cola.', 'ok');
+    } else if (data.code === 'paused' || data.code === 'playing' || data.code === 'resuming') {
+      setNotice(data.code === 'paused'
+        ? 'Partida en pausa.'
+        : data.code === 'resuming'
+          ? 'Reanudando partida…'
+          : 'Partida reanudada.');
     } else if (data.code === 'stopped') {
       state = null;
-      elements.notice.textContent = command.body.action === 'skip' ? 'Turno saltado.' : 'Turno cancelado.';
+      setNotice(command.body.action === 'skip' ? 'Turno saltado.' : 'Turno cancelado.');
     } else {
-      elements.notice.textContent = errors[data.code] ?? 'No se pudo completar la orden.';
+      setNotice(formatError(data), 'error');
     }
   } catch {
-    elements.notice.textContent = ending
+    setNotice(ending
       ? 'Fin del turno sin confirmar. Puedes reenviar la misma orden.'
-      : 'Orden sin confirmar. Puedes reenviar la misma orden.';
+      : 'Orden sin confirmar. Puedes reenviar la misma orden.', 'error');
   } finally {
     sending = false;
     render();
@@ -243,7 +285,7 @@ async function refresh() {
       if (!sending && revision === startRevision) {
         if (pending?.body.instance && pending.body.instance !== snapshot.instance) {
           pending = null;
-          elements.notice.textContent = 'KaraFlow se reinició. Selecciona de nuevo la canción.';
+          setNotice('KaraFlow se reinició. Selecciona de nuevo la canción.', 'error');
         }
         state = snapshot;
         render();
@@ -274,7 +316,7 @@ elements.autoplay.addEventListener('change', async () => {
       state.autoplay = {...state.autoplay, enabled: data.enabled, next: null, seconds: null, issue: null};
     }
   } catch {
-    elements.notice.textContent = 'No se pudo cambiar el modo automático.';
+    setNotice('No se pudo cambiar el modo automático.', 'error');
   } finally {
     togglingAuto = false;
     render();
@@ -284,7 +326,7 @@ elements.autoplay.addEventListener('change', async () => {
 elements.retry.addEventListener('click', start);
 for (const [id, action] of [['pause-run', 'pause'], ['skip-run', 'skip'], ['cancel-run', 'cancel']]) {
   elements[id].addEventListener('click', () => {
-    if (sending || pending || !state?.active || !['playing', 'paused'].includes(state.phase)) return;
+    if (sending || pending || !state?.active || !['playing', 'paused', 'resuming'].includes(state.phase)) return;
     pending = {route: '/api/run/control', body: {instance: state.instance, runId: state.active.runId,
       action: id === 'pause-run' && state.phase === 'paused' ? 'resume' : action}};
     void start();

@@ -44,6 +44,14 @@ Ejecuta `"./KaraFlow.app/Contents/MacOS/karaflow" --help` para ver las opciones 
 
 Para añadir un catálogo público de GitHub, pasa `--song-repository PROPIETARIO/REPOSITORIO@RAMA` una vez por repositorio. Cada canción debe tener su TXT y su audio en la misma carpeta del repositorio.
 
+Para conectar automáticamente con un túnel ya configurado, guarda la clave SSH dedicada como `identity` y la configuración como `config.json` en `~/Library/Application Support/Karaflow/relay/`. Ejemplo para un servidor propio:
+
+```json
+{"public_guest_host": "karaoke.example.org", "relay_ssh": "usuario@servidor", "public_host_remote": true}
+```
+
+El lanzador usa estos ajustes al abrir la aplicación. Para omitirlos, usa `--host-only` o `--guest-address`. Si falta la configuración o la clave, el lanzador utiliza la red local.
+
 En una sesión por Internet, comparte el enlace o el QR de invitados del panel. Los invitados pueden buscar en los repositorios y pulsar **Solicitar descarga**. Desde **Revisar sugerencias**, pulsa **Aprobar y descargar** para guardar la canción. El Mac debe seguir conectado y con KaraFlow abierto. El panel completo del anfitrión se abre en el Mac. Usa el QR **Menú anfitrión** para los controles móviles. Si al arrancar el servidor del túnel no está disponible, el lanzador cambia automáticamente a modo red local (Wi‑Fi) o solo en el Mac si no hay red local.
 
 Este paquete se preparó y verificó en el Mac M1. La aplicación está firmada localmente y el paquete carece de notarización. Se incluye el código fuente del motor con los cambios de Karaflow en `Fuentes.tar.gz`.

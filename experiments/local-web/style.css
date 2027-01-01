@@ -82,7 +82,28 @@ button:hover:not(:disabled) { background: var(--solar-orange-bright); }
 input:not([type="checkbox"]), select { border-radius: var(--radius-control); }
 button:disabled { background: #223044; color: var(--solar-muted); cursor: default; }
 button:focus-visible { outline: 2px solid var(--solar-cyan); outline-offset: 3px; }
-#notice { color: #ffd48a; }
+#notice:empty { display: none; }
+#notice:not(:empty) {
+  margin-top: .6rem;
+  padding: .6rem .8rem;
+  border: 1px solid var(--solar-border);
+  border-left: 3px solid #ffd48a;
+  border-radius: var(--radius-control);
+  background: var(--solar-surface);
+  color: #ffd48a;
+}
+#notice[data-kind="error"]:not(:empty) {
+  border-color: #7a3b2e;
+  border-left-color: var(--solar-orange);
+  background: #261411;
+  color: #ffd8b5;
+}
+#notice[data-kind="ok"]:not(:empty) {
+  border-color: #1f4f63;
+  border-left-color: var(--solar-cyan);
+  background: #102938;
+  color: #d6f6ff;
+}
 #host-mobile-invite details { padding: .8rem 1rem; border: 1px solid var(--solar-border); border-radius: var(--radius-card); background: var(--solar-surface); }
 #host-mobile-invite summary { color: var(--solar-cyan); cursor: pointer; }
 #host-mobile-invite img { display: block; max-width: 100%; height: auto; margin: .75rem 0; image-rendering: pixelated; }

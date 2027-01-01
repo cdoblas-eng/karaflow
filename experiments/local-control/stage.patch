@@ -13,7 +13,7 @@ index 822cc82..51c9b26 100644
 @@ -995,8 +996,11 @@ begin
    else
      LyricEngine := ScreenSing.Lyrics;
-
+ 
 -  LyricEngine.FontFamily := Ini.LyricsFont;
 -  LyricEngine.FontStyle  := Ini.LyricsStyle;
 +  if not LocalPerformanceLook then
@@ -21,7 +21,7 @@ index 822cc82..51c9b26 100644
 +    LyricEngine.FontFamily := Ini.LyricsFont;
 +    LyricEngine.FontStyle  := Ini.LyricsStyle;
 +  end;
-
+ 
    // do not draw the lyrics helper if the current line does not contain any note
    if (Length(CurLine.Notes) > 0) then
 @@ -1045,6 +1049,12 @@ begin
@@ -69,7 +69,7 @@ index 822cc82..51c9b26 100644
        SingDrawLyricHelper(0, NR.Left, NR.WMid);
 @@ -1267,7 +1282,7 @@ begin
    end;
-
+ 
    // oscilloscope
 -  if (ScreenSing.Settings.OscilloscopeVisible) then
 +  if (ScreenSing.Settings.OscilloscopeVisible) and not Modern then
@@ -77,9 +77,9 @@ index 822cc82..51c9b26 100644
      SingDrawOscilloscopes;
    end;
 @@ -1321,6 +1336,42 @@ begin
-
+ 
    end;
-
+ 
 +  if Modern then
 +  begin
 +    ShowScore := ScreenSing.Settings.ScoresVisible and (Ini.SingScores = 1);
@@ -134,7 +134,7 @@ index 4f3e63c..4779429 100644
 @@ -1365,6 +1366,14 @@ begin
      PreviewEnd := 0;
    end;
-
+ 
 +  if LocalPerformanceLook and not (ScreenSing.SungToEnd and (Length(DllMan.Websites) > 0)) then
 +  begin
 +    DrawLocalResults(CurrentSong.Title, CurrentSong.Artist,
@@ -196,31 +196,225 @@ index 4f3e63c..4779429 100644
 -    end;
 +    Rating := ScoreRatingIndex(Player[PlayerNumber-1].ScoreTotalInt);
 +    Text[TextScore[ThemeIndex]].Text := ScoreRatingText(Rating);
-
+ 
      //todo: this could break if the width is not given, for instance when there's a skin with no picture for ratings
      if ( Theme.Score.StaticRatings[ThemeIndex].W > 0 ) and  ( aPlayerScoreScreenRatings[PlayerNumber].RateEaseValue > 0 ) then
 diff --git a/src/screens/controllers/UScreenSingController.pas b/src/screens/controllers/UScreenSingController.pas
-index 039e524..f4c6816 100644
+index 039e524..bf46c70 100644
 --- a/src/screens/controllers/UScreenSingController.pas
 +++ b/src/screens/controllers/UScreenSingController.pas
-@@ -1280,7 +1280,8 @@ begin
+@@ -76,6 +76,7 @@ type
+     StartNote:              TPos;
+     fCountIn: boolean;
+     fStartTime, fFirstNote: real;
++    fResumeCountdownEnd:    QWord;
+ 
+     procedure LoadNextSong();
+     procedure SongError();
+@@ -83,6 +84,7 @@ type
+     procedure ClearLyricEngines();
+     procedure CalculateStartTime;
+     procedure SaveLocalScores;
++    procedure ResumeNow;
+   public
+     CheckPlayerConfigOnNextSong: boolean;
+     eSongLoaded: THookableEvent; //< event is called after lyrics of a song are loaded on OnShow
+@@ -183,6 +185,11 @@ type
+ 
+     procedure Finish; virtual;
+     procedure Pause; // toggle pause
++    procedure StartResumeCountdown;
++    procedure CancelResumeCountdown;
++    function ResumeCountdownActive: boolean;
++    function ResumeCountdownRemainingMS: integer;
++    procedure UpdateResumeCountdown;
+     procedure UpdateMedleyStats(medley_end: boolean);
+     procedure OnSentenceEnd(Track: integer; SentenceIndex: cardinal);     // for linebonus + singbar
+     procedure OnSentenceChange(Track: integer; SentenceIndex: cardinal);  // for golden notes
+@@ -222,6 +229,7 @@ uses
+ 
+ const
+   MINIMUM_START_TIME = 3;
++  RESUME_COUNTDOWN_MS = 3000;
+ 
+ // method for input parsing. if false is returned, getnextwindow
+ // should be checked to know the next window to load;
+@@ -251,7 +259,9 @@ begin
+           Finish
+         // else just pause and let the popup make the work
+         else if not Paused then
+-          Pause;
++          Pause
++        else
++          CancelResumeCountdown;
+ 
+         Result := false;
+         Exit;
+@@ -261,6 +271,7 @@ begin
+       SDLK_R:
+       begin
+         if ScreenSong.Mode = smMedley then Exit;
++        CancelResumeCountdown;
+         for i1 := 0 to High(Player) do
+         with Player[i1] do
+         begin
+@@ -639,9 +650,11 @@ begin
+         end
+         else // show help popup
+         begin
+-          ResumeAfterHelp := not Paused;
+-          if ResumeAfterHelp then
+-            Pause;
++          ResumeAfterHelp := (not Paused) or ResumeCountdownActive;
++          if not Paused then
++            Pause
++          else
++            CancelResumeCountdown;
+           ScreenPopupHelp.ShowPopup(ResumeAfterHelp);
+         end;
+       end;
+@@ -649,11 +662,67 @@ begin
+   end;
+ end;
+ 
++procedure TScreenSingController.StartResumeCountdown;
++begin
++  if (not Paused) or FadeOut then Exit;
++  fResumeCountdownEnd := GetTickCount64 + RESUME_COUNTDOWN_MS;
++end;
++
++procedure TScreenSingController.CancelResumeCountdown;
++begin
++  fResumeCountdownEnd := 0;
++end;
++
++function TScreenSingController.ResumeCountdownActive: boolean;
++begin
++  Result := Paused and (fResumeCountdownEnd > 0);
++end;
++
++function TScreenSingController.ResumeCountdownRemainingMS: integer;
++var
++  NowTick: QWord;
++begin
++  if not ResumeCountdownActive then Exit(0);
++  NowTick := GetTickCount64;
++  if NowTick >= fResumeCountdownEnd then Exit(0);
++  Result := integer(fResumeCountdownEnd - NowTick);
++end;
++
++procedure TScreenSingController.ResumeNow;
++begin
++  fResumeCountdownEnd := 0;
++  if not Paused then Exit;
++
++  LyricsState.Start();
++
++  // play music
++    AudioPlayback.Play;
++
++  // video
++  if (fCurrentVideo <> nil) then
++    fCurrentVideo.Pause;
++
++  Paused := false;
++end;
++
++procedure TScreenSingController.UpdateResumeCountdown;
++begin
++  if fResumeCountdownEnd = 0 then Exit;
++  if (not Paused) or FadeOut then
++  begin
++    fResumeCountdownEnd := 0;
++    Exit;
++  end;
++  if GetTickCount64 >= fResumeCountdownEnd then
++    ResumeNow;
++end;
++
+ procedure TScreenSingController.Pause;
+ begin
+   if (not Paused) then  // enable pause
+   begin
+     // pause time
++    fResumeCountdownEnd := 0;
+     Paused := true;
+ 
+     LyricsState.Pause();
+@@ -666,19 +735,10 @@ begin
+       fCurrentVideo.Pause;
+ 
+   end
+-  else              // disable pause
+-  begin
+-    LyricsState.Start();
+-
+-    // play music
+-      AudioPlayback.Play;
+-
+-    // video
+-    if (fCurrentVideo <> nil) then
+-      fCurrentVideo.Pause;
+-
+-    Paused := false;
+-  end;
++  else if ResumeCountdownActive then
++    CancelResumeCountdown
++  else              // schedule unpause after countdown
++    StartResumeCountdown;
+ end;
+ 
+ constructor TScreenSingController.Create;
+@@ -863,6 +923,7 @@ begin
+   end;
+ 
+   // deactivate pause
++  fResumeCountdownEnd := 0;
+   Paused := false;
+ 
+   LoadNextSong();
+@@ -1280,7 +1341,8 @@ begin
    // prepare and start voice-capture
    AudioInput.CaptureStart;
-
+ 
 -  // main text
 +  // Select lyric geometry before filling the queue and measuring its words.
 +  screenSingViewRef.SetupStageLyrics;
    ClearLyricEngines;
-
+ 
    if (CurrentSong.isDuet) and (PlayersPlay <> 1) then
+@@ -1412,6 +1474,7 @@ end;
+ 
+ procedure TScreenSingController.OnHide;
+ begin
++  fResumeCountdownEnd := 0;
+   // close video files
+   fVideoClip := nil;
+   fCurrentVideo := nil;
+@@ -1459,6 +1522,7 @@ var
+   V5DuetSixP: boolean;
+   V6DuetSixP: boolean;
+ begin
++  UpdateResumeCountdown;
+   V1     := false;
+   V1TwoP := false;
+   V1ThreeP := false;
+@@ -1629,6 +1693,7 @@ var
+   len, num: integer;
+ 
+ begin
++  fResumeCountdownEnd := 0;
+   LocalEnd('unknown');
+   Log.LogStatus('TScreenSingController.Finish', 'TScreenSingController.Finish');
+   AudioInput.CaptureStop;
 diff --git a/src/screens/views/UScreenSingView.pas b/src/screens/views/UScreenSingView.pas
-index 70f09d8..f92b620 100644
+index 70f09d8..d923c78 100644
 --- a/src/screens/views/UScreenSingView.pas
 +++ b/src/screens/views/UScreenSingView.pas
 @@ -208,6 +208,7 @@ type
-
+ 
      function GetLyricColor(Color: integer): TRGB;
-
+ 
 +    procedure SetupStageLyrics;
      procedure DrawInfoLyricBar();
    end;
@@ -236,7 +430,7 @@ index 70f09d8..f92b620 100644
 @@ -676,6 +678,60 @@ begin
    inherited;
  end;
-
+ 
 +procedure TScreenSingView.SetupStageLyrics;
 +
 +  procedure SetLayout(Engine: TLyricEngine; const Original: TThemeLyricBar;
@@ -310,13 +504,13 @@ index 70f09d8..f92b620 100644
 +    Renderer.ClearFrameBuffer(CLEAR_COLOR or CLEAR_DEPTH);
 +  end
 +  else ScreenSing.Background.Draw;
-
+ 
    // sound enabled/disabled (Party plugins)
    if not(ScreenSing.Settings.SoundEnabled) and not(lastVolume=0) then
 @@ -887,14 +952,24 @@ begin
      ScreenSing.fCurrentVideo.Draw;
    end;
-
+ 
 -  // draw static menu (FG)
 -  ScreenSing.DrawFG;
 +  // draw the header after any music video
@@ -332,34 +526,43 @@ index 70f09d8..f92b620 100644
 +    DrawLocalPerformanceBar(CurrentSong.Title, CurrentSong.Artist, Clock, Progress);
 +  end
 +  else ScreenSing.DrawFG;
-
+ 
    //Medley Countdown
    if ScreenSong.Mode = smMedley then
      DrawMedleyCountdown;
 -  if ScreenSing.CountIn then
 -    DrawCountIn;
-+  if ScreenSing.CountIn and not Modern then DrawCountIn;
-
++  if ScreenSing.CountIn and not Modern and not ScreenSing.ResumeCountdownActive then DrawCountIn;
+ 
    // check for music finish
    //Log.LogError('Check for music finish: ' + BoolToStr(Music.Finished) + ' ' + FloatToStr(LyricsState.CurrentTime*1000) + ' ' + IntToStr(CurrentSong.Finish));
 @@ -929,7 +1004,7 @@ begin
    end;
-
+ 
    // draw info lyric bar if not medley
 -  if (ScreenSing.Settings.TimeBarVisible) then
 +  if ScreenSing.Settings.TimeBarVisible and not Modern then
      DrawInfoLyricBar;
-
+ 
    // always draw custom items
-@@ -942,9 +1017,10 @@ begin
+@@ -942,15 +1017,18 @@ begin
    GoldenRec.SpawnRec;
-
+ 
    // draw scores
 -  if (ScreenSing.Settings.ScoresVisible) and ((Ini.SingScores = 1) or (Party.bPartyGame)) then
 +  if (ScreenSing.Settings.ScoresVisible) and ((Ini.SingScores = 1) or (Party.bPartyGame)) and not Modern then
      ScreenSing.Scores.Draw;
-
-+  if ScreenSing.CountIn and Modern then DrawCountIn;
+ 
++  if ScreenSing.CountIn and Modern and not ScreenSing.ResumeCountdownActive then DrawCountIn;
    FadeMessage();
-
+ 
    // draw pausepopup
+   // FIXME: this is a workaround that the static is drawn over the lyrics, lines, scores and effects
+   // maybe someone could find a better solution
+-  if ScreenSing.Paused then
++  if ScreenSing.ResumeCountdownActive then
++    DrawLocalResumeCountdown(ScreenSing.ResumeCountdownRemainingMS, 3000)
++  else if ScreenSing.Paused then
+   begin
+     ScreenSing.Statics[StaticPausePopup].Texture.Z := 1;
+     ScreenSing.Statics[StaticPausePopup].Visible := true;

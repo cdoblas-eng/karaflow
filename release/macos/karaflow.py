@@ -5,6 +5,7 @@
 """Start and supervise the local Karaflow session on macOS."""
 import argparse
 import fcntl
+import json
 from ipaddress import IPv4Address, IPv4Network
 import os
 from pathlib import Path
@@ -27,6 +28,8 @@ PUBLIC_HTTPS_PORT = 443
 PUBLIC_CHECK_TIMEOUT = 4
 RELAY_STARTUP_TIMEOUT = 10
 SESSION_LOCK = Path.home() / 'Library/Application Support/Karaflow/session.lock'
+RELAY_CONFIG = SESSION_LOCK.parent / 'relay/config.json'
+SSH_TARGET = re.compile(r'[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*')
 LAN_NETWORKS = tuple(IPv4Network(value) for value in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
 LAUNCHER_COMMAND = re.compile(r'^\S+/(?:Python|python3(?:\.\d+)?) -Bu (/.+?/karaflow\.py)(?: |$)')
 
@@ -111,6 +114,35 @@ def stop_process(child):
             child.wait()
 
 
+def load_saved_relay(args):
+    if (args.host_only or args.guest_address or args.public_guest_host or args.relay_ssh
+            or args.relay_key or args.public_host_remote or args.short_fixtures):
+        return
+    key = RELAY_CONFIG.with_name('identity')
+    try:
+        config = json.loads(RELAY_CONFIG.read_text(encoding='utf-8'))
+        host = config['public_guest_host']
+        ssh = config['relay_ssh']
+        remote = config.get('public_host_remote', False)
+        if not isinstance(host, str) or len(host) > 253 or '.' not in host or any(
+                not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                for label in host.split('.')):
+            raise ValueError('nombre HTTPS inválido')
+        if not isinstance(ssh, str) or not SSH_TARGET.fullmatch(ssh):
+            raise ValueError('destino SSH inválido')
+        if not isinstance(remote, bool) or not key.is_file():
+            raise ValueError('mando o clave SSH sin configurar')
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f'Aviso: configuración del túnel inválida ({error}). Usando red local.', file=sys.stderr)
+        return
+    args.public_guest_host = host
+    args.relay_ssh = ssh
+    args.relay_key = key
+    args.public_host_remote = remote
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--songs', type=Path, default=Path.home() / 'Music/UltraStar Deluxe')
@@ -130,6 +162,7 @@ def main():
     parser.add_argument('--public-host-remote', action='store_true',
                         help='Habilitar el mando privado del anfitrión por HTTPS')
     args = parser.parse_args()
+    load_saved_relay(args)
     version = (LIB / 'VERSION').read_text(encoding='ascii').strip()
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         parser.error('Este paquete está preparado para macOS ARM64')
@@ -146,7 +179,7 @@ def main():
     if args.public_guest_host:
         if not args.relay_ssh or not args.relay_key:
             parser.error('--public-guest-host requiere --relay-ssh y --relay-key')
-        if not re.fullmatch(r'[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*', args.relay_ssh):
+        if not SSH_TARGET.fullmatch(args.relay_ssh):
             parser.error('--relay-ssh debe tener el formato usuario@host')
         args.relay_key = args.relay_key.expanduser().resolve()
         if not args.relay_key.is_file():

@@ -17,10 +17,17 @@ use subtle::ConstantTimeEq;
 pub type Reply = (u16, Value);
 const LOBBY_WAIT: Duration = Duration::from_secs(10);
 const EMPTY_LOBBY_WAIT: Duration = Duration::from_secs(3);
+const MAX_GUESTS: usize = 32;
+const MAX_SESSION_REQUESTS: usize = 128;
 const MAX_QUEUED_TURNS: usize = 30;
+const MAX_TURNS_PER_GUEST: usize = 4;
 
 pub fn code(status: u16, error: &str) -> Reply {
     (status, json!({"code": error}))
+}
+
+fn limit_error(error: &str, limit: usize) -> Reply {
+    (429, json!({"code": error, "limit": limit}))
 }
 
 fn secret<const N: usize>() -> [u8; N] {
@@ -111,8 +118,8 @@ impl Room {
         if !bool::from(self.invite.as_bytes().ct_eq(invite.as_bytes())) {
             return code(403, "invalid-invite");
         }
-        if self.guests.len() >= 32 {
-            return code(429, "guest-limit");
+        if self.guests.len() >= MAX_GUESTS {
+            return limit_error("guest-limit", MAX_GUESTS);
         }
         let token = token();
         self.guests.insert(token.clone(), None);
@@ -347,6 +354,14 @@ impl Room {
         }
     }
 
+    fn remaining_ms(&self) -> Option<u64> {
+        self.advance.as_ref()?.deadline.map(|deadline| {
+            deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis() as u64
+        })
+    }
+
     fn seconds(&self) -> Option<u64> {
         self.advance.as_ref()?.deadline.map(|deadline| {
             deadline
@@ -441,18 +456,22 @@ impl Room {
                 return code(429, "slow-down");
             }
             *last = Some(Instant::now());
-            if self
+        }
+        if self.requests.len() >= MAX_SESSION_REQUESTS {
+            return limit_error("session-request-limit", MAX_SESSION_REQUESTS);
+        }
+        if let Some(guest) = guest
+            && self
                 .queue
                 .iter()
                 .filter(|id| self.turns[*id].guest == guest)
                 .count()
-                >= 4
-            {
-                return code(429, "queue-limit");
-            }
+                >= MAX_TURNS_PER_GUEST
+        {
+            return limit_error("guest-queue-limit", MAX_TURNS_PER_GUEST);
         }
-        if self.requests.len() >= 128 || self.queue.len() >= MAX_QUEUED_TURNS {
-            return code(429, "queue-limit");
+        if self.queue.len() >= MAX_QUEUED_TURNS {
+            return limit_error("queue-limit", MAX_QUEUED_TURNS);
         }
         let Some(state) = self.refresh(true) else {
             return code(503, "engine-unavailable");
@@ -671,13 +690,14 @@ impl Room {
             .map(|last| last.run_id)
             .unwrap_or_default();
         let seconds = self.seconds().map(|seconds| seconds as i64).unwrap_or(-1);
+        let remaining_ms = self.remaining_ms().map(|ms| ms as i64).unwrap_or(-1);
         let total = self.advance.as_ref().map_or(LOBBY_WAIT, |plan| plan.wait);
         let until = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs()
             + 6;
-        json!({"countdown": seconds, "countdownTotal": total.as_secs(), "until": until, "idleRun": idle, "online": state.is_some(),
+        json!({"countdown": seconds, "countdownMs": remaining_ms, "countdownTotal": total.as_secs(), "until": until, "idleRun": idle, "online": state.is_some(),
                "queueEmpty": self.queue.is_empty(), "qr": qr, "rows": rows})
     }
 }

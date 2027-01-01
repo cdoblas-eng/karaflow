@@ -204,6 +204,13 @@ class SuggestionsTest(unittest.TestCase):
             with serve(LocalServer(0, engine=QueueEngine(), suggestions=Suggestions(database))) as host:
                 rows = call(host, path)[1]['suggestions']
                 self.assertEqual(rows, [dict(item, state='shortlisted')])
+            limited = Suggestions(Path(directory) / 'limit.sqlite3')
+            for index in range(20):
+                self.assertEqual(limited.add(f'Tema {index}', 'Artista', 'guest-token')[1], 201)
+            self.assertEqual(
+                limited.add('Tema 20', 'Artista', 'guest-token'),
+                ({'code': 'suggestion-limit', 'limit': 20}, 429),
+            )
 
 
 class QueueTest(unittest.TestCase):
@@ -323,6 +330,58 @@ class QueueTest(unittest.TestCase):
             room.guests[token2] = float('-inf')
             order = dict(order, requestId='after', songId='new-A')
             self.assertEqual(call(guest, '/api/queue', order, token2)[0], 201)
+
+    def test_room_limits_report_distinct_codes(self):
+        engine = QueueEngine()
+        engine.catalog = [{'id': f's{index}', 'title': f'Canción {index}', 'artist': 'Karaflow', 'variant': 'A'}
+                          for index in range(140)]
+        now = 10.0
+        room = Room(engine, clock=lambda: now)
+        tokens = []
+        for _ in range(32):
+            data, code = room.join(room.invite)
+            self.assertEqual(code, 201)
+            tokens.append(data['token'])
+        self.assertEqual(room.join(room.invite), ({'code': 'guest-limit', 'limit': 32}, 429))
+        for index in range(4):
+            now += 1
+            self.assertEqual(room.enqueue(tokens[0], f'g0-{index}', engine.instance, f's{index}')[1], 201)
+        self.assertEqual(room.enqueue(tokens[0], 'g0-fast', engine.instance, 's4'), ({'code': 'slow-down'}, 429))
+        now += 1
+        self.assertEqual(
+            room.enqueue(tokens[0], 'g0-5', engine.instance, 's4'),
+            ({'code': 'guest-queue-limit', 'limit': 4}, 429),
+        )
+        song_index = 4
+        for guest_index in range(1, 6):
+            for turn_index in range(4):
+                now += 1
+                self.assertEqual(
+                    room.enqueue(tokens[guest_index], f'g{guest_index}-{turn_index}',
+                                 engine.instance, f's{song_index}')[1],
+                    201,
+                )
+                song_index += 1
+        now += 1
+        self.assertEqual(
+            room.enqueue(tokens[6], 'over-queue', engine.instance, f's{song_index}'),
+            ({'code': 'queue-limit', 'limit': 24}, 429),
+        )
+        # Clear queue repeatedly until reaching 128 total requests in the session.
+        while len(room.requests) < 128:
+            room.queue.clear()
+            now += 1
+            self.assertEqual(
+                room.enqueue(tokens[6], f'session-{song_index}', engine.instance, f's{song_index}')[1],
+                201,
+            )
+            song_index += 1
+        room.queue.clear()
+        now += 1
+        self.assertEqual(
+            room.enqueue(tokens[7], 'over-session', engine.instance, f's{song_index}'),
+            ({'code': 'session-request-limit', 'limit': 128}, 429),
+        )
 
 
 class CatalogTest(unittest.TestCase):

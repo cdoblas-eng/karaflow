@@ -50,6 +50,8 @@ procedure DrawLocalPerformanceBar(const Title, Artist, Clock: UTF8String; Progre
 procedure DrawLocalChartGuides(Top: integer);
 procedure DrawLocalPlayerBadges(Index: integer; const Name: UTF8String; Score: integer; ShowScore: boolean);
 procedure DrawLocalLyricsArea(Duet: boolean);
+procedure DrawLocalCountdownBar(X, Y, W, H: single; RemainingMS, TotalMS: integer);
+procedure DrawLocalResumeCountdown(RemainingMS, TotalMS: integer);
 function ScoreRatingIndex(Score: integer): integer;
 function ScoreRatingText(Rating: integer): UTF8String;
 procedure DrawLocalResults(const Title, Artist: UTF8String; Progress: single);
@@ -428,6 +430,90 @@ begin
     Y := Top + I * StageDuetHeight;
     StageRoundedFill(36, Y + 10, 3, StageDuetHeight - 20, 1.5, StagePlayerAccent(I));
     StageLabel(49, Y + 11, 34, 15, 'P' + IntToStr(I + 1), StagePlayerAccent(I), true);
+  end;
+end;
+
+procedure DrawLocalCountdownBar(X, Y, W, H: single; RemainingMS, TotalMS: integer);
+var
+  Radius, Progress: single;
+  SavedDepth: boolean;
+begin
+  if (W <= 0) or (H <= 0) then Exit;
+  Radius := H / 2;
+  Progress := EnsureRange(RemainingMS / Max(1, TotalMS), 0.0, 1.0);
+  SavedDepth := Renderer.DepthTest;
+  Renderer.DepthTest := false;
+  try
+    StageRoundedFill(X, Y, W, H, Radius, StageBorder);
+    if Progress > 0 then
+      StageRoundedFill(X, Y, W * Progress, H, Radius, StageAccent);
+  finally
+    Renderer.DepthTest := SavedDepth;
+  end;
+end;
+
+procedure DrawLocalResumeCountdown(RemainingMS, TotalMS: integer);
+const
+  CardW = 280;
+  CardH = 224;
+  CardX = (800 - CardW) div 2;
+  CardY = (600 - CardH) div 2;
+  BarX = CardX + 28;
+  BarY = CardY + 174;
+  BarW = CardW - 56;
+  BarH = 6;
+var
+  SafeTotal, ClampedMS, Seconds: integer;
+  Pulse, DigitSize, Width, DigitY: single;
+  Title, Digit, Hint: UTF8String;
+  SavedDepth: boolean;
+begin
+  SafeTotal := Max(1, TotalMS);
+  ClampedMS := EnsureRange(RemainingMS, 1, SafeTotal);
+  Seconds := (ClampedMS + 999) div 1000;
+  Pulse := ((ClampedMS - 1) mod 1000) / 1000.0;
+
+  SavedDepth := Renderer.DepthTest;
+  Renderer.DepthTest := false;
+  try
+    // Draw all translucent geometry before text because PrintText re-enables DepthTest.
+    Renderer.DrawQuad(0, 0, 0, 800, 600, StageBase.R, StageBase.G, StageBase.B, 0.56);
+    StageGlassCard(CardX, CardY, CardW, CardH, StageHeader, StageBorder, 0.95, 0.92);
+    StageRoundedFill(CardX + 24, CardY + 3, CardW - 48, 3, 1.5, StageAccent);
+    DrawLocalCountdownBar(BarX, BarY, BarW, BarH, ClampedMS, SafeTotal);
+
+    Title := LocalText('REANUDANDO', 'RESUMING');
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(14);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    Width := TextWidth(Title);
+    StageLabel(CardX + (CardW - Width) / 2, CardY + 22, CardW - 32, 14, Title, StageSecondary, true);
+
+    Digit := IntToStr(Seconds);
+    DigitSize := 98 + 18 * Sqr(Pulse);
+    SetFontFamily(0);
+    SetFontStyle(ftBoldHighRes);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    SetFontSize(DigitSize);
+    SetFontColor(StageAccent.R, StageAccent.G, StageAccent.B, 1);
+    Width := TextWidth(Digit);
+    DigitY := (CardY + 105) - DigitSize * 0.56;
+    SetFontPos(CardX + (CardW - Width) / 2, DigitY);
+    PrintText(Digit);
+
+    Hint := LocalText('Espacio · Pausar', 'Space · Pause');
+    SetFontFamily(0);
+    SetFontStyle(0);
+    SetFontSize(13);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    Width := TextWidth(Hint);
+    StageLabel(CardX + (CardW - Width) / 2, CardY + 190, CardW - 32, 13, Hint, StageMuted);
+  finally
+    Renderer.DepthTest := SavedDepth;
   end;
 end;
 

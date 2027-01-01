@@ -310,9 +310,16 @@ begin
 
   if (Action = 'pause') or (Action = 'resume') then
   begin
-    if (State.Phase <> 'playing') and (State.Phase <> 'paused') then Exit;
-    if ScreenSing.Paused <> (Action = 'pause') then ScreenSing.Pause;
-    if ScreenSing.Paused then State.Phase := 'paused'
+    if (State.Phase <> 'playing') and (State.Phase <> 'paused') and (State.Phase <> 'resuming') then Exit;
+    if Action = 'pause' then
+    begin
+      if not ScreenSing.Paused then ScreenSing.Pause
+      else ScreenSing.CancelResumeCountdown;
+    end
+    else if ScreenSing.Paused and not ScreenSing.ResumeCountdownActive then
+      ScreenSing.StartResumeCountdown;
+    if ScreenSing.ResumeCountdownActive then State.Phase := 'resuming'
+    else if ScreenSing.Paused then State.Phase := 'paused'
     else State.Phase := 'playing';
     Reply.Code := State.Phase;
     Reply.Run := Run;
@@ -390,7 +397,9 @@ begin
   end
   else if Started then
   begin
-    if ScreenSing.Paused then State.Phase := 'paused'
+    if Display.CurrentScreen = @ScreenSing then ScreenSing.UpdateResumeCountdown;
+    if ScreenSing.ResumeCountdownActive then State.Phase := 'resuming'
+    else if ScreenSing.Paused then State.Phase := 'paused'
     else
     begin
       State.PositionMS := Round(AudioPlayback.Position * 1000);

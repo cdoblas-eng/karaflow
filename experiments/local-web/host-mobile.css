@@ -50,7 +50,21 @@ button:hover:not(:disabled) { background: #ffa347; }
 button:focus-visible { outline: 2px solid #1fd4ff; outline-offset: 3px; }
 button:disabled { background: #223044; color: #9eb0c7; }
 [hidden], #feedback:empty, .next span:empty { display: none; }
-#feedback { margin-top: .55rem; color: #ffd48a; }
+#feedback {
+  margin-top: .55rem;
+  padding: .6rem .75rem;
+  border: 1px solid #354966;
+  border-left: 3px solid #ffd48a;
+  border-radius: var(--radius-control);
+  background: #131b27;
+  color: #ffd48a;
+}
+#feedback[data-kind="error"] {
+  border-color: #7a3b2e;
+  border-left-color: #ff8a1f;
+  background: #261411;
+  color: #ffd8b5;
+}
 #queue-title { margin-top: 1.5rem; }
 ol { margin: 0; padding-left: 1.3rem; }
 li { padding: .5rem .3rem; border-bottom: 1px solid #28374e; overflow-wrap: anywhere; }

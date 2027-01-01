@@ -28,33 +28,116 @@ const labels = {
   waiting: 'En espera', starting: 'Preparando el turno', playing: 'Turno en curso',
   stale: 'Petición caducada',
 };
-const errors = {
-  'invalid-invite': 'Pide al anfitrión el enlace actual de invitados.',
-  'guest-limit': 'La sesión ya alcanzó el límite de invitados.',
-  'queue-limit': 'Se ha alcanzado el límite de peticiones.',
-  'slow-down': 'Espera un momento antes de hacer otra petición.',
-  'already-queued': 'Esta versión ya está en la cola.',
-  'invalid-id': 'Esa variante ya no está disponible.',
-  'stale-instance': 'KaraFlow se reinició. Vuelve a elegir la canción.',
-  'engine-unavailable': 'El juego no está disponible ahora.',
-};
-let token = sessionStorage.getItem('karaflow-guest');
+function setStatus(element, text, kind = 'info') {
+  element.textContent = text;
+  if (!text) {
+    delete element.dataset.kind;
+    element.setAttribute('role', 'status');
+    return;
+  }
+  element.dataset.kind = kind;
+  element.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+}
+
+function formatError(data, fallback) {
+  const code = data?.code;
+  const limit = Number.isInteger(data?.limit) ? data.limit : null;
+  const messages = {
+    'invalid-invite': 'Pide al anfitrión el enlace actual de invitados.',
+    'guest-limit': limit
+      ? `La sesión está llena (máximo ${limit} invitados).`
+      : 'La sesión ya alcanzó el límite de invitados.',
+    'guest-queue-limit': limit
+      ? `Ya tienes ${limit} canciones en la cola. Espera a que termine una para pedir otra.`
+      : 'Ya tienes el máximo de canciones permitidas en la cola. Espera a que termine una para pedir otra.',
+    'queue-limit': limit
+      ? `La cola está llena (máximo ${limit} canciones). Espera a que termine una para pedir otra.`
+      : 'La cola está llena. Espera a que termine una canción para pedir otra.',
+    'session-request-limit': limit
+      ? `Esta sesión alcanzó el límite de ${limit} peticiones. Pide al anfitrión que reinicie la sesión.`
+      : 'Esta sesión alcanzó el límite de peticiones. Pide al anfitrión que reinicie la sesión.',
+    'slow-down': 'Vas muy rápido. Espera un momento antes de hacer otra petición.',
+    'already-queued': 'Esta versión ya está en la cola.',
+    'invalid-id': 'Esa variante ya no está disponible.',
+    'stale-instance': 'KaraFlow se reinició. Vuelve a elegir la canción.',
+    'engine-unavailable': 'El juego no está disponible ahora.',
+    'suggestion-limit': limit
+      ? `Has alcanzado el límite de ${limit} sugerencias y solicitudes en esta sesión.`
+      : 'Has alcanzado el límite de sugerencias y solicitudes de esta sesión.',
+    'guest-required': 'La sesión cambió. Abre el nuevo enlace del anfitrión.',
+    'invalid-body': 'Revisa el título y el artista.',
+    'source-busy': 'Hay otra búsqueda o descarga en curso. Espera un momento.',
+    'source-unavailable': 'El repositorio no está disponible ahora. Inténtalo en un momento.',
+    'source-timeout': 'El repositorio tardó demasiado en responder. Inténtalo en un momento.',
+    'song-unavailable': 'La canción ya no está en el repositorio. Repite la búsqueda.',
+  };
+  return messages[code] ?? fallback;
+}
+const TOKEN_KEY = 'karaflow-guest';
+const INVITE_KEY = 'karaflow-invite';
+const STATUS_TIMEOUT_MS = 5000;
+const ACTION_TIMEOUT_MS = 8000;
+const REPOSITORY_TIMEOUT_MS = 15000;
+const DISCONNECTED_NOTICE = 'No se puede conectar. Comprobaremos la cola al restablecerse.';
+
+function readStorage(key) {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+  } catch {}
+  try {
+    const legacy = sessionStorage.getItem(key);
+    if (legacy) {
+      try { localStorage.setItem(key, legacy); } catch {}
+      return legacy;
+    }
+  } catch {}
+  return null;
+}
+
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+  try { sessionStorage.setItem(key, value); } catch {}
+}
+
+function removeStorage(key) {
+  try { localStorage.removeItem(key); } catch {}
+  try { sessionStorage.removeItem(key); } catch {}
+}
+
+async function requestJson(route, options = {}, timeoutMs = ACTION_TIMEOUT_MS, controller = new AbortController()) {
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(route, {...options, signal: controller.signal});
+    const data = await response.json().catch(() => ({}));
+    return {response, data};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let token = readStorage(TOKEN_KEY);
 let pending = null;
 let sending = false;
+let connecting = false;
+let disconnected = false;
 let current = null;
 let renderKey;
 let queueKey;
 let queuePage = 0;
 let requestRevision = 0;
+let refreshTimer = null;
+let refreshController = null;
 
-const post = (route, body) => fetch(route, {
+const post = (route, body, timeoutMs = ACTION_TIMEOUT_MS) => requestJson(route, {
   method: 'POST',
   headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
   body: JSON.stringify(body),
-});
+}, timeoutMs);
 
-const search = new CatalogSearch(route => fetch(route, {
+const search = new CatalogSearch((route, signal) => fetch(route, {
   headers: {Authorization: 'Bearer ' + token},
+  signal,
 }), () => render(current));
 
 function songDetails(song) {
@@ -136,94 +219,185 @@ function renderQueue(turns) {
   }
 }
 
+function pausePolling() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
+  const active = refreshController;
+  refreshController = null;
+  active?.abort();
+}
+
+function clearSession(clearInvite = true) {
+  removeStorage(TOKEN_KEY);
+  if (clearInvite) removeStorage(INVITE_KEY);
+  token = null;
+  pausePolling();
+}
+
+function scheduleRefresh(delay = 1200) {
+  clearTimeout(refreshTimer);
+  if (!token || document.hidden) return;
+  refreshTimer = setTimeout(refresh, delay);
+}
+
+async function rejoinSavedInvite(expectedToken) {
+  const savedInvite = readStorage(INVITE_KEY);
+  if (!savedInvite) return false;
+  try {
+    const {response, data} = await requestJson('/api/join', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({invite: savedInvite}),
+    }, ACTION_TIMEOUT_MS);
+    if (token !== expectedToken) return false;
+    if (response.ok && data.token) {
+      token = data.token;
+      writeStorage(TOKEN_KEY, token);
+      return true;
+    }
+    if (response.status === 403) removeStorage(INVITE_KEY);
+  } catch {}
+  return false;
+}
+
 async function enqueue() {
   if (sending || !pending) return;
   sending = true;
   requestRevision += 1;
   render(current);
   try {
-    const response = await post('/api/queue', pending);
-    const data = await response.json();
+    const requestedToken = token;
+    let {response, data} = await post('/api/queue', pending);
+    if (response.status === 401 && token === requestedToken && await rejoinSavedInvite(requestedToken)) {
+      ({response, data} = await post('/api/queue', pending));
+    }
     if (current && data.turn && ['waiting', 'starting', 'playing'].includes(data.turn.phase)
         && !current.queue.some(turn => turn.id === data.turn.id)) {
       current = {...current, queue: [...current.queue, data.turn]};
     }
     if (response.status === 401) {
-      sessionStorage.removeItem('karaflow-guest');
-      token = null;
-      notice.textContent = 'La sesión cambió. Abre el nuevo enlace del anfitrión.';
+      clearSession();
+      setStatus(notice, 'La sesión cambió. Abre el nuevo enlace del anfitrión.', 'error');
     } else if (response.ok) {
-      notice.textContent = 'Petición añadida a la cola.';
+      setStatus(notice, 'Petición añadida a la cola.', 'ok');
     } else {
-      notice.textContent = errors[data.code] ?? 'No se pudo añadir la petición.';
+      setStatus(notice, formatError(data, 'No se pudo añadir la petición.'), 'error');
     }
     pending = null;
   } catch {
-    notice.textContent = 'Petición sin confirmar. Puedes reenviar la misma.';
+    setStatus(notice, 'Petición sin confirmar. Puedes reenviar la misma.', 'error');
   } finally {
     sending = false;
     render(token ? current : null);
+    if (token && !refreshTimer && !refreshController) scheduleRefresh();
   }
 }
 
 async function refresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
   if (!token) return;
-  if (!sending) {
-    try {
-      const requestedToken = token;
-      const revision = requestRevision;
-      const response = await fetch('/api/status', {headers: {Authorization: 'Bearer ' + token}});
-      if (response.status === 401 && token === requestedToken) {
-        sessionStorage.removeItem('karaflow-guest');
-        token = null;
-        pending = null;
-        render(null);
-        notice.textContent = 'La sesión cambió. Abre el nuevo enlace del anfitrión.';
+  if (sending) {
+    scheduleRefresh();
+    return;
+  }
+  refreshController?.abort();
+  const controller = new AbortController();
+  refreshController = controller;
+  const requestedToken = token;
+  const revision = requestRevision;
+  try {
+    const {response, data: state} = await requestJson('/api/status', {
+      headers: {Authorization: 'Bearer ' + requestedToken},
+    }, STATUS_TIMEOUT_MS, controller);
+    if (response.status === 401 && token === requestedToken) {
+      if (await rejoinSavedInvite(requestedToken)) {
+        scheduleRefresh(0);
         return;
       }
-      if (!response.ok) throw new Error('unavailable');
-      const state = await response.json();
-      if (!sending && token === requestedToken && revision === requestRevision) {
-        render(state);
-      }
-    } catch {
-      notice.textContent = 'No se puede conectar. Comprobaremos la cola al restablecerse.';
+      clearSession();
+      pending = null;
+      render(null);
+      setStatus(notice, 'La sesión cambió. Abre el nuevo enlace del anfitrión.', 'error');
+      return;
     }
+    if (!response.ok) throw new Error('unavailable');
+    if (disconnected) {
+      disconnected = false;
+      if (notice.textContent === DISCONNECTED_NOTICE) setStatus(notice, '');
+    }
+    if (!sending && token === requestedToken && revision === requestRevision) {
+      if (pending && state.instance !== pending.instance) {
+        pending = null;
+        setStatus(notice, formatError({code: 'stale-instance'}, ''), 'error');
+      } else if (pending && state.queue?.some(turn => turn.song?.id === pending.songId
+          && ['waiting', 'starting', 'playing'].includes(turn.phase))) {
+        pending = null;
+        setStatus(notice, 'Petición añadida a la cola.', 'ok');
+      }
+      render(state);
+    }
+  } catch {
+    if (controller.signal.aborted && refreshController !== controller) return;
+    if (token === requestedToken) {
+      disconnected = true;
+      setStatus(notice, DISCONNECTED_NOTICE, 'error');
+    }
+  } finally {
+    if (refreshController === controller) refreshController = null;
   }
-  setTimeout(refresh, 1200);
+  scheduleRefresh();
 }
 
 async function connect() {
+  if (connecting) return;
+  connecting = true;
   const fragment = location.hash;
-  const invite = [libraryLink.hash, queueLink.hash].includes(fragment) ? '' : fragment.slice(1);
+  const hashInvite = [libraryLink.hash, queueLink.hash].includes(fragment) ? '' : fragment.slice(1);
+  const invite = hashInvite || (!token ? readStorage(INVITE_KEY) ?? '' : '');
   try {
     if (invite) {
       // A reload of the invitation can reuse an existing participant, if still valid.
-      const previous = token && sessionStorage.getItem('karaflow-invite') === invite;
-      if (!previous || !(await fetch('/api/status', {
-        headers: {Authorization: 'Bearer ' + token},
-      })).ok) {
-        const response = await post('/api/join', {invite});
-        const data = await response.json();
+      let reuse = false;
+      if (token && readStorage(INVITE_KEY) === invite) {
+        try {
+          const {response} = await requestJson('/api/status', {
+            headers: {Authorization: 'Bearer ' + token},
+          }, STATUS_TIMEOUT_MS);
+          reuse = response.ok;
+        } catch {
+          throw new Error('offline');
+        }
+      }
+      if (!reuse) {
+        const {response, data} = await requestJson('/api/join', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({invite}),
+        }, ACTION_TIMEOUT_MS);
         if (!response.ok) {
-          notice.textContent = errors[data.code] ?? 'Invitación no válida.';
+          if (response.status === 403 && !hashInvite) removeStorage(INVITE_KEY);
+          setStatus(notice, formatError(data, 'Invitación no válida.'), 'error');
           return;
         }
         token = data.token;
-        sessionStorage.setItem('karaflow-guest', token);
-        sessionStorage.setItem('karaflow-invite', invite);
+        writeStorage(TOKEN_KEY, token);
+        writeStorage(INVITE_KEY, invite);
       }
-      history.replaceState(null, '', '/');
+      if (hashInvite) history.replaceState(null, '', '/');
     }
     if (!token) {
-      notice.textContent = 'Abre el enlace que te envíe el anfitrión.';
+      setStatus(notice, 'Abre el enlace que te envíe el anfitrión.');
       return;
     }
-    notice.textContent = '';
+    disconnected = false;
+    setStatus(notice, '');
     suggestionPanel.hidden = false;
     void refresh();
   } catch {
-    notice.textContent = 'No se pudo abrir la invitación. Comprueba la red y recarga.';
+    setStatus(notice, 'No se pudo abrir la invitación. Comprueba la red y recarga.', 'error');
+  } finally {
+    connecting = false;
   }
 }
 
@@ -231,26 +405,29 @@ suggestionForm.addEventListener('submit', async event => {
   event.preventDefault();
   const [title, artist] = ['title', 'artist'].map(name => suggestionForm.elements[name].value.trim());
   if (!title || !artist) {
-    suggestionNotice.textContent = 'Indica el título y el artista.';
+    setStatus(suggestionNotice, 'Indica el título y el artista.', 'error');
     return;
   }
   const button = suggestionForm.querySelector('button');
   button.disabled = true;
-  suggestionNotice.textContent = '';
+  setStatus(suggestionNotice, '');
   try {
-    const response = await post('/api/suggestions', {title, artist});
-    const {code} = await response.json();
-    const messages = {
-      suggested: 'Sugerencia guardada para el anfitrión.',
-      'already-suggested': 'Ya enviaste esta sugerencia.',
-      'suggestion-limit': 'Has alcanzado el límite de sugerencias de esta sesión.',
-      'guest-required': 'Abre el enlace vigente del anfitrión.',
-      'invalid-body': 'Revisa el título y el artista.',
-    };
-    suggestionNotice.textContent = messages[code] ?? 'No se pudo guardar la sugerencia. Vuelve a intentarlo.';
-    if (response.ok) suggestionForm.reset();
+    const {response, data} = await post('/api/suggestions', {title, artist});
+    if (response.ok) {
+      const text = data.code === 'already-suggested'
+        ? 'Ya enviaste esta sugerencia.'
+        : 'Sugerencia guardada para el anfitrión.';
+      setStatus(suggestionNotice, text, data.code === 'already-suggested' ? 'info' : 'ok');
+      suggestionForm.reset();
+    } else {
+      setStatus(
+        suggestionNotice,
+        formatError(data, 'No se pudo guardar la sugerencia. Vuelve a intentarlo.'),
+        'error',
+      );
+    }
   } catch {
-    suggestionNotice.textContent = 'No se pudo confirmar el envío. Puedes volver a intentarlo.';
+    setStatus(suggestionNotice, 'No se pudo confirmar el envío. Puedes volver a intentarlo.', 'error');
   } finally {
     button.disabled = false;
   }
@@ -280,6 +457,24 @@ for (const [view, link] of [['library', libraryLink], ['queue', queueLink]]) {
     window.scrollTo(0, 0);
   });
 }
+function wake() {
+  if (document.hidden) return;
+  if (token) void refresh();
+  else void connect();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pausePolling();
+  else wake();
+});
+window.addEventListener('pageshow', wake);
+window.addEventListener('online', wake);
+window.addEventListener('hashchange', () => {
+  const fragment = location.hash;
+  if (fragment && ![libraryLink.hash, queueLink.hash].includes(fragment)) {
+    void connect();
+  }
+});
 void connect();
 
 const repositoryForm = document.getElementById('guest-repository-search');
@@ -292,21 +487,22 @@ suggestionPanel.addEventListener('toggle', async () => {
   if (!suggestionPanel.open || !token || repositoryToken === token) return;
   const requestedToken = token;
   try {
-    const response = await fetch('/api/song-requests', {
+    const {response, data: {sources = []}} = await requestJson('/api/song-requests', {
       headers: {Authorization: 'Bearer ' + requestedToken},
-    });
+    }, ACTION_TIMEOUT_MS);
     if (!response.ok || requestedToken !== token) return;
-    const {sources} = await response.json();
-    if (requestedToken !== token) return;
     repositorySelect.replaceChildren(...sources.map(source => new Option(source.name, source.id)));
     repositoryForm.hidden = sources.length === 0;
     repositoryToken = requestedToken;
   } catch {
-    repositoryNotice.textContent = 'No se pudo consultar la lista de repositorios.';
+    setStatus(repositoryNotice, 'No se pudo consultar la lista de repositorios.', 'error');
   }
 });
 
-repositorySelect.addEventListener('change', () => repositoryResults.replaceChildren());
+repositorySelect.addEventListener('change', () => {
+  repositoryResults.replaceChildren();
+  setStatus(repositoryNotice, '');
+});
 repositoryForm.addEventListener('submit', async event => {
   event.preventDefault();
   const source = repositorySelect.value;
@@ -315,13 +511,21 @@ repositoryForm.addEventListener('submit', async event => {
   const submit = repositoryForm.querySelector('button');
   submit.disabled = repositorySelect.disabled = true;
   repositoryResults.replaceChildren();
-  repositoryNotice.textContent = 'Buscando…';
+  setStatus(repositoryNotice, 'Buscando…');
   try {
-    const response = await post('/api/song-requests', {action: 'search', source, q});
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    repositoryNotice.textContent = data.total === 0 ? 'No se encontraron canciones.' :
-      data.results.length < data.total ? 'Afina la búsqueda para ver más coincidencias.' : '';
+    const {response, data} = await post('/api/song-requests', {action: 'search', source, q}, REPOSITORY_TIMEOUT_MS);
+    if (!response.ok) {
+      const message = data.code === 'slow-down'
+        ? 'Vas muy rápido. Espera un segundo antes de hacer otra búsqueda.'
+        : formatError(data, 'No se pudo buscar en el repositorio. Inténtalo en un momento.');
+      setStatus(repositoryNotice, message, 'error');
+      return;
+    }
+    setStatus(
+      repositoryNotice,
+      data.total === 0 ? 'No se encontraron canciones.' :
+        data.results.length < data.total ? 'Afina la búsqueda para ver más coincidencias.' : '',
+    );
     for (const song of data.results) {
       const row = document.createElement('li');
       const name = document.createElement('strong');
@@ -333,19 +537,24 @@ repositoryForm.addEventListener('submit', async event => {
       request.addEventListener('click', async () => {
         request.disabled = true;
         try {
-          const sent = await post('/api/song-requests', {action: 'recommend', source, song: song.id});
-          const {code} = await sent.json();
+          const {response: sent, data: sentData} = await post('/api/song-requests',
+            {action: 'recommend', source, song: song.id}, REPOSITORY_TIMEOUT_MS);
           if (!sent.ok) {
-            repositoryNotice.textContent = code === 'slow-down'
-              ? 'Espera un momento antes de volver a intentarlo.'
-              : 'No se pudo guardar la solicitud.';
+            const message = sentData.code === 'slow-down'
+              ? 'Vas muy rápido. Espera un segundo antes de solicitar otra descarga.'
+              : formatError(sentData, 'No se pudo guardar la solicitud.');
+            setStatus(repositoryNotice, message, 'error');
             request.disabled = false;
             return;
           }
           request.textContent = 'Solicitada';
-          repositoryNotice.textContent = 'El anfitrión puede aprobar y descargar la canción.';
+          if (sentData.code === 'already-suggested') {
+            setStatus(repositoryNotice, 'Ya habías solicitado esta canción.');
+          } else {
+            setStatus(repositoryNotice, 'El anfitrión puede aprobar y descargar la canción.', 'ok');
+          }
         } catch {
-          repositoryNotice.textContent = 'No se pudo confirmar el envío de la solicitud.';
+          setStatus(repositoryNotice, 'No se pudo confirmar el envío de la solicitud.', 'error');
           request.disabled = false;
         }
       });
@@ -353,7 +562,7 @@ repositoryForm.addEventListener('submit', async event => {
       repositoryResults.append(row);
     }
   } catch {
-    repositoryNotice.textContent = 'No se pudo buscar en el repositorio. Inténtalo en un momento.';
+    setStatus(repositoryNotice, 'No se pudo buscar en el repositorio. Inténtalo en un momento.', 'error');
   } finally {
     submit.disabled = repositorySelect.disabled = false;
   }

@@ -51,10 +51,10 @@ var
   HostQrTexture: TTexture;
   HostQrName, LoadedHostQr: UTF8String;
   Rows: array[0..4] of TLobbyRow;
-  RowCount, Countdown, CountdownTotal: integer;
-  Deadline, NextPoll, MusicUntil, MusicMovedAt, RetryMusicAt: QWord;
+  RowCount, Countdown, CountdownTotal, LastCountdown, LastCountdownTotal, LastCountdownMS: integer;
+  Deadline, NextPoll, CountdownEndTick, MusicUntil, MusicMovedAt, RetryMusicAt: QWord;
   MusicLastPos: real;
-  Online, MusicPlaying: boolean;
+  Online, MusicPlaying, CountdownTracked: boolean;
 
 function SafeImage(const Name: UTF8String): boolean;
 var I: integer;
@@ -76,8 +76,8 @@ var
   List: TJSONArray;
   Name: UTF8String;
   UntilTime, NowTime: Int64;
-  I: integer;
-  NowTick: QWord;
+  I, RawCountdownMS, TargetMS: integer;
+  NowTick, TargetEnd: QWord;
 begin
   if DirectoryName = '' then Exit;
   NowTick := GetTickCount64;
@@ -85,6 +85,7 @@ begin
   NextPoll := NowTick + 500;
   Online := false;
   Countdown := -1;
+  RawCountdownMS := -1;
   RowCount := 0;
   QrName := '';
   HostQrName := '';
@@ -121,6 +122,7 @@ begin
       RowCount := List.Count;
       Countdown := Obj.Get('countdown', -1);
       CountdownTotal := EnsureRange(Obj.Get('countdownTotal', 10), 1, 10);
+      RawCountdownMS := Obj.Get('countdownMs', -1);
       Online := Obj.Get('online', false);
       Name := Obj.Get('qr', '');
       if SafeImage(Name) then QrName := Name;
@@ -131,6 +133,37 @@ begin
     end;
   finally
     Root.Free;
+    if Online and (Countdown >= 0) then
+    begin
+      if RawCountdownMS >= 0 then
+      begin
+        TargetMS := EnsureRange(RawCountdownMS, 0, CountdownTotal * 1000);
+        TargetEnd := NowTick + QWord(TargetMS);
+        if (not CountdownTracked) or (CountdownTotal <> LastCountdownTotal) or
+           (TargetMS > LastCountdownMS) or
+           ((TargetMS <> LastCountdownMS) and (Abs(Int64(TargetEnd) - Int64(CountdownEndTick)) > 350)) then
+          CountdownEndTick := TargetEnd;
+        LastCountdownMS := TargetMS;
+      end
+      else
+      begin
+        TargetMS := EnsureRange(Countdown, 0, CountdownTotal) * 1000;
+        if (not CountdownTracked) or (CountdownTotal <> LastCountdownTotal) or
+           (Countdown <> LastCountdown) then
+          CountdownEndTick := NowTick + QWord(TargetMS);
+        LastCountdownMS := TargetMS;
+      end;
+      CountdownTracked := true;
+      LastCountdown := Countdown;
+      LastCountdownTotal := CountdownTotal;
+    end
+    else
+    begin
+      CountdownTracked := false;
+      CountdownEndTick := 0;
+      LastCountdown := -1;
+      LastCountdownMS := -1;
+    end;
   end;
 end;
 
@@ -340,7 +373,8 @@ begin
 end;
 
 function TScreenLocalLobby.Draw: boolean;
-var I, Y, QrSize, QrX, QrY, Seconds: integer;
+var I, Y, QrSize, QrX, QrY, Seconds, RemainingMS, TotalMS: integer;
+    NowTick: QWord;
     Section, Detail: UTF8String;
     Timed: boolean;
 begin
@@ -348,7 +382,21 @@ begin
   UpdateLobbyMusic;
   SyncQr;
   Timed := Online and (Countdown >= 0);
-  Seconds := EnsureRange(Countdown, 0, CountdownTotal);
+  TotalMS := Max(1, CountdownTotal) * 1000;
+  if Timed and CountdownTracked then
+  begin
+    NowTick := GetTickCount64;
+    if NowTick < CountdownEndTick then
+      RemainingMS := EnsureRange(integer(CountdownEndTick - NowTick), 0, TotalMS)
+    else
+      RemainingMS := 0;
+  end
+  else
+    RemainingMS := 0;
+  if RemainingMS > 0 then
+    Seconds := EnsureRange((RemainingMS + 999) div 1000, 0, CountdownTotal)
+  else
+    Seconds := 0;
   if not Online then Section := LocalText('Servicio desconectado', 'Service offline')
   else if RowCount = 0 then Section := LocalText('Cola vacía', 'Queue empty')
   else Section := LocalText('Peticiones en cola', 'Queued requests');
@@ -373,8 +421,7 @@ begin
       if Timed then
       begin
         StageLabel(377, 212, 104, 37, Format('%.2d s', [Seconds]), StageAccent, true);
-        StageRoundedFill(52, 297, 420, 4, 2, StageBorder);
-        if Seconds > 0 then StageRoundedFill(52, 297, 420 * Seconds / CountdownTotal, 4, 2, StageAccent);
+        DrawLocalCountdownBar(52, 297, 420, 6, RemainingMS, TotalMS);
       end;
       if RowCount > 1 then
       begin
@@ -431,7 +478,10 @@ begin
   if InviteOnly then
   begin
     if Timed then
+    begin
       StageLabel(554, 111, 208, 26, Format(LocalText('Siguiente en %d s', 'Next in %d s'), [Seconds]), StageAccent, true);
+      DrawLocalCountdownBar(554, 146, 208, 6, RemainingMS, TotalMS);
+    end;
     if MusicPlaying then
       StageLabel(36, 553, 726, 17, MusicTitle + UTF8String(' · ') + MusicArtist, StageSecondary);
   end

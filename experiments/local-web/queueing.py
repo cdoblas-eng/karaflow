@@ -72,7 +72,7 @@ class Room:
         if not isinstance(invite, str) or not invite.isascii() or not hmac.compare_digest(invite, self.invite):
             return {'code': 'invalid-invite'}, 403
         if len(self.guests) >= MAX_GUESTS:
-            return {'code': 'guest-limit'}, 429
+            return {'code': 'guest-limit', 'limit': MAX_GUESTS}, 429
         token = secrets.token_urlsafe(24)
         self.guests[token] = float('-inf')
         return {'token': token}, 201
@@ -228,9 +228,12 @@ class Room:
         if now - self.guests[guest] < .35:
             return {'code': 'slow-down'}, 429
         self.guests[guest] = now
-        if (len(self.requests) >= MAX_REQUESTS or len(self.queue) >= MAX_QUEUE
-                or sum(turn.guest == guest for turn in self.queue) >= MAX_PER_GUEST):
-            return {'code': 'queue-limit'}, 429
+        if len(self.requests) >= MAX_REQUESTS:
+            return {'code': 'session-request-limit', 'limit': MAX_REQUESTS}, 429
+        if sum(turn.guest == guest for turn in self.queue) >= MAX_PER_GUEST:
+            return {'code': 'guest-queue-limit', 'limit': MAX_PER_GUEST}, 429
+        if len(self.queue) >= MAX_QUEUE:
+            return {'code': 'queue-limit', 'limit': MAX_QUEUE}, 429
         state = self.refresh(force=True)
         if not state:
             return {'code': 'engine-unavailable'}, 503

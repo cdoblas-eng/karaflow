@@ -17,7 +17,7 @@ MISSING = '__missing__'
 LANGUAGES = {
     'english': 'Inglés', 'spanish': 'Español', 'espanol': 'Español', 'french': 'Francés',
     'german': 'Alemán', 'portuguese': 'Portugués', 'italian': 'Italiano',
-    'japanese': 'Japonés', 'korean': 'Coreano', 'catalan': 'Catalán',
+    'japanese': 'Japonés', 'korean': 'Coreano', 'chinese': 'Chino', 'catalan': 'Catalán',
     'galician': 'Gallego', 'basque': 'Euskera',
 }
 GENRES = {

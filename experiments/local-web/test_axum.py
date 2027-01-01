@@ -37,13 +37,25 @@ class Wire(socketserver.StreamRequestHandler):
                     self.server.lose_response = False
                     return
                 self.wfile.write(f'accepted {run}\n'.encode())
+            elif message[0:1] in (['pause'], ['resume']):
+                action, run = message
+                phase, active, song, pos, last, cause = self.server.state.split()
+                if active != run or phase not in ('playing', 'paused', 'resuming'):
+                    self.wfile.write(b'stale-run 0\n')
+                elif action == 'pause':
+                    self.server.state = f'paused {active} {song} {pos} {last} {cause}'
+                    self.wfile.write(f'paused {run}\n'.encode())
+                else:
+                    next_phase = 'resuming' if phase in ('paused', 'resuming') else 'playing'
+                    self.server.state = f'{next_phase} {active} {song} {pos} {last} {cause}'
+                    self.wfile.write(f'{next_phase} {run}\n'.encode())
             elif message[0:1] in (['skip'], ['cancel']):
                 action, run = message
                 phase, active, _, _, last, cause = self.server.state.split()
                 expected = 'skipped' if action == 'skip' else 'cancelled'
                 if last == run and cause == expected:
                     self.wfile.write(f'stopped {run}\n'.encode())
-                elif phase != 'playing' or active != run:
+                elif phase not in ('playing', 'paused', 'resuming') or active != run:
                     self.wfile.write(b'stale-run 0\n')
                 else:
                     self.server.state = f'results 0 - 0 {run} {expected}'
@@ -208,6 +220,11 @@ def run(binary, address):
                 run = call(host, '/api/queue/start', {'turnId': first})[1]['runId']
                 wire.state = f'playing {run} v0 500 2 natural'
                 order = {'runId': run, 'instance': host_state['instance'], 'action': 'skip'}
+                assert call(host, '/api/run/control', dict(order, action='pause'))[1]['code'] == 'paused'
+                assert call(host, '/api/run/control', dict(order, action='resume'))[1]['code'] == 'resuming'
+                assert call(host, '/api/run/control', dict(order, action='pause'))[1]['code'] == 'paused'
+                assert call(host, '/api/run/control', dict(order, action='resume'))[1]['code'] == 'resuming'
+                wire.state = f'playing {run} v0 500 2 natural'
                 assert call(guest, '/api/run/stop', order, token)[0] == 403
                 assert call(host, '/api/run/stop', dict(order, runId=run + 1))[1]['code'] == 'stale-run'
                 assert call(host, '/api/run/stop', order)[1]['code'] == 'stopped'
@@ -249,6 +266,7 @@ def run(binary, address):
                 projected = wait_until(lobby_snapshot, lambda snapshot: snapshot.get('countdown', -1) > 0)
                 assert projected['queueEmpty'] is False
                 assert 1 <= projected['countdown'] <= projected['countdownTotal'] == 3
+                assert 0 < projected['countdownMs'] <= 3000
                 now_playing = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing')
                 assert now_playing['queue'][0]['id'] == new_turn and len(wire.starts) == existing_starts + 1
 
@@ -278,7 +296,7 @@ def run(binary, address):
                         assert result == 201
                         turns.append(data['turn']['id'])
                     else:
-                        assert (result, data['code']) == (429, 'queue-limit')
+                        assert (result, data) == (429, {'code': 'queue-limit', 'limit': 30})
                 move = {'firstId': turns[1], 'secondId': turns[0]}
                 assert call(guest, '/api/queue/reorder', move, guest_token)[0] == 403
                 assert call(remote, '/api/queue/reorder', move, guest_token)[0] == 401
@@ -289,6 +307,47 @@ def run(binary, address):
                 state = status()
                 assert [turn['id'] for turn in state['queue']] == [turns[1], turns[0], *turns[2:]]
                 assert state['autoplay']['next']['id'] == 'limit-1'
+
+            with web(binary, profile, address) as host:
+                initial = status()
+                remote, remote_token = initial['hostMobileUrl'].split('/#')
+                guest, invite = initial['inviteUrl'].split('/#')
+                guest_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                for index in range(4):
+                    if index:
+                        time.sleep(.36)
+                    order = {'instance': initial['instance'], 'requestId': f'guest-cap-{index}',
+                             'songId': f'limit-{index}'}
+                    assert call(guest, '/api/queue', order, guest_token)[0] == 201
+                fast_order = {'instance': initial['instance'], 'requestId': 'guest-fast',
+                              'songId': 'limit-4'}
+                assert call(guest, '/api/queue', fast_order, guest_token) == (429, {'code': 'slow-down'})
+                time.sleep(.36)
+                fifth_order = {'instance': initial['instance'], 'requestId': 'guest-cap-4',
+                               'songId': 'limit-4'}
+                assert call(guest, '/api/queue', fifth_order, guest_token) == (
+                    429, {'code': 'guest-queue-limit', 'limit': 4})
+                for index in range(20):
+                    assert call(guest, '/api/suggestions',
+                                {'title': f'Sugerencia {index}', 'artist': 'Prueba'}, guest_token)[0] == 201
+                assert call(guest, '/api/suggestions',
+                            {'title': 'Sugerencia 20', 'artist': 'Prueba'}, guest_token) == (
+                    429, {'code': 'suggestion-limit', 'limit': 20})
+                for _ in range(31):
+                    assert call(guest, '/api/join', {'invite': invite})[0] == 201
+                assert call(guest, '/api/join', {'invite': invite}) == (
+                    429, {'code': 'guest-limit', 'limit': 32})
+                # Fill the remaining 124 distinct session requests using the host remote.
+                for index in range(124):
+                    order = {'instance': initial['instance'], 'requestId': f'session-cap-{index}',
+                             'songId': f'limit-{4 + (index % 20)}'}
+                    code, added = call(remote, '/api/queue/add', order, remote_token)
+                    assert code == 201
+                    assert call(remote, '/api/queue/remove', {'turnId': added['turn']['id']}, remote_token)[0] == 200
+                over_session = {'instance': initial['instance'], 'requestId': 'session-cap-over',
+                                'songId': 'limit-25'}
+                assert call(remote, '/api/queue/add', over_session, remote_token) == (
+                    429, {'code': 'session-request-limit', 'limit': 128})
 
 
 if __name__ == '__main__':

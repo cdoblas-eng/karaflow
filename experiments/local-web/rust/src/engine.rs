@@ -214,7 +214,9 @@ impl Engine {
         };
         let (code, status) = match code.as_str() {
             "stopped" if number::<u64>(run)? == run_id => ("stopped", 200),
-            "paused" | "playing" if number::<u64>(run)? == run_id => (code.as_str(), 200),
+            "paused" | "playing" | "resuming" if number::<u64>(run)? == run_id => {
+                (code.as_str(), 200)
+            }
             "stale-run" | "stop-blocked" | "busy" => (code.as_str(), 409),
             "invalid" => ("stop-unavailable", 409),
             _ => return Err(invalid()),

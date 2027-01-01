@@ -22,8 +22,11 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
     <header>
       <p class="label">KARAFLOW</p>
       <h1>¿Qué cantamos?</h1>
-      <p id="guest-notice" role="status">Conectando…</p>
     </header>
+    <div class="guest-status">
+      <p id="guest-notice" role="status">Conectando…</p>
+      <button id="guest-retry" type="button" hidden>Reenviar la misma petición</button>
+    </div>
     <nav class="guest-tabs" aria-label="Navegación de invitados">
       <a id="guest-library-link" href="#guest-catalog-title" aria-current="page">Buscar</a>
       <a id="guest-queue-link" href="#guest-queue-title">Cola</a>
@@ -104,7 +107,6 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
         <button id="guest-queue-previous" type="button" aria-label="Página anterior de la cola" disabled>Anterior</button>
         <button id="guest-queue-next" type="button" aria-label="Página siguiente de la cola" disabled>Siguiente</button>
       </nav>
-      <button id="guest-retry" type="button" hidden>Reenviar la misma petición</button>
     </section>
   </main>
 </body>
