@@ -517,8 +517,8 @@ class AutoTest(unittest.TestCase):
         self.assertIsNone(self.room.auto_status(True)['seconds'])
         self.engine.idle_phase = 'lobby'
         self.advance(3)
-        self.assertEqual(self.room.auto_status(False)['seconds'], 10)
-        self.advance(9.9)
+        self.assertEqual(self.room.auto_status(False)['seconds'], 15)
+        self.advance(14.9)
         self.assertEqual(len(self.engine.starts), 1)
         self.advance(.1)
         self.assertEqual(self.engine.active['runId'], 2)
@@ -538,9 +538,9 @@ class AutoTest(unittest.TestCase):
     def test_disabling_mid_countdown_stops_it(self):
         self.engine.finish(phase='lobby')
         self.advance(1)
-        self.assertEqual(self.room.auto_status(True)['seconds'], 10)
+        self.assertEqual(self.room.auto_status(True)['seconds'], 15)
         self.room.set_auto(False)
-        self.advance(11)
+        self.advance(16)
         self.assertEqual(len(self.engine.starts), 1)
         self.assertIsNone(self.room.advance)
 

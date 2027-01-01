@@ -199,8 +199,8 @@ def run(binary, address):
                 state = wait_until(status, lambda state: len(state['queue']) == 1)
                 assert state['autoplay']['seconds'] is None
                 wire.state = 'lobby 0 - 0 1 natural'
-                wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
-                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                wait_until(status, lambda state: state['autoplay']['seconds'] == 15)
+                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=18)
                 assert state['queue'][0]['runId'] == 2
                 wire.state = 'lobby 0 - 0 2 natural'
                 wait_until(status, lambda state: not state['queue'])
@@ -231,10 +231,10 @@ def run(binary, address):
                 assert call(host, '/api/run/stop', order)[1]['code'] == 'stopped'
                 assert call(host, '/api/run/stop', dict(order, action='cancel'))[1]['code'] == 'stale-run'
                 wire.state = f'lobby 0 - 0 {run} skipped'
-                state = wait_until(status, lambda state: state['autoplay']['seconds'] == 10)
+                state = wait_until(status, lambda state: state['autoplay']['seconds'] == 15)
                 assert not state['autoplay']['enabled'] and state['queue'][0]['id'] == second
                 assert state['lastTurn']['phase'] == 'skipped'
-                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=13)
+                state = wait_until(status, lambda state: state['queue'][0]['phase'] == 'playing', timeout=18)
                 next_run = state['queue'][0]['runId']
                 wire.state = f'playing {next_run} v1 500 {run} skipped'
                 assert call(host, '/api/autoplay', {'enabled': True})[0] == 200

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
 pub type Reply = (u16, Value);
-const LOBBY_WAIT: Duration = Duration::from_secs(10);
+const LOBBY_WAIT: Duration = Duration::from_secs(15);
 const EMPTY_LOBBY_WAIT: Duration = Duration::from_secs(3);
 const MAX_GUESTS: usize = 32;
 const MAX_SESSION_REQUESTS: usize = 128;

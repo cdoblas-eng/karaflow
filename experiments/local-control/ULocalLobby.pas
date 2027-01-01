@@ -42,6 +42,7 @@ type
 
 const
   LobbyClipSeconds = 15.0;
+  LobbyEmptyClipSeconds = 30.0;
   LobbyVolume = 0.55;
   LobbyStallMS = 2000;
 
@@ -121,7 +122,7 @@ begin
       end;
       RowCount := List.Count;
       Countdown := Obj.Get('countdown', -1);
-      CountdownTotal := EnsureRange(Obj.Get('countdownTotal', 10), 1, 10);
+      CountdownTotal := EnsureRange(Obj.Get('countdownTotal', 15), 1, 60);
       RawCountdownMS := Obj.Get('countdownMs', -1);
       Online := Obj.Get('online', false);
       Name := Obj.Get('qr', '');
@@ -211,7 +212,7 @@ end;
 
 function PlayLobbyClip(Song: TSong; const FileName: IPath): boolean;
 var
-  AudioLength, TrackStart, TrackEnd, PreviewStart, ClipStart, ClipLength: real;
+  AudioLength, TrackStart, TrackEnd, PreviewStart, ClipStart, ClipLength, MaxClipSeconds: real;
   NowTick: QWord;
 begin
   Result := false;
@@ -230,8 +231,10 @@ begin
     ClipStart := PreviewStart
   else
     ClipStart := (TrackStart + TrackEnd) / 2;
-  ClipStart := Min(ClipStart, Max(TrackStart, TrackEnd - LobbyClipSeconds));
-  ClipLength := Min(LobbyClipSeconds, TrackEnd - ClipStart);
+  if RowCount = 0 then MaxClipSeconds := LobbyEmptyClipSeconds
+  else MaxClipSeconds := LobbyClipSeconds;
+  ClipStart := Min(ClipStart, Max(TrackStart, TrackEnd - MaxClipSeconds));
+  ClipLength := Min(MaxClipSeconds, TrackEnd - ClipStart);
 
   AudioPlayback.Position := ClipStart;
   AudioPlayback.SetVolume(LobbyVolume);
