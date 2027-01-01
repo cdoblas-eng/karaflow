@@ -15,6 +15,8 @@ procedure ShowLobby(InviteOnly: boolean);
 function InLobby: boolean;
 procedure LobbyAfterResults(Active: boolean);
 procedure StopLobbyMusic;
+function HasGuestQr: boolean;
+function DrawGuestQr(X, Y, Width, Height: single): boolean;
 function DrawPrivateHostQr(X, Y, Width, Height: single): boolean;
 
 implementation
@@ -49,8 +51,8 @@ const
 var
   ScreenLocalLobby: TScreenLocalLobby;
   DirectoryName, QrName, MusicTitle, MusicArtist, LastMusicPath: UTF8String;
-  HostQrTexture: TTexture;
-  HostQrName, LoadedHostQr: UTF8String;
+  GuestQrTexture, HostQrTexture: TTexture;
+  LoadedGuestQr, HostQrName, LoadedHostQr: UTF8String;
   Rows: array[0..4] of TLobbyRow;
   RowCount, Countdown, CountdownTotal, LastCountdown, LastCountdownTotal, LastCountdownMS: integer;
   Deadline, NextPoll, CountdownEndTick, MusicUntil, MusicMovedAt, RetryMusicAt: QWord;
@@ -177,6 +179,8 @@ end;
 procedure LobbyClose;
 begin
   StopLobbyMusic;
+  FreeAndNil(GuestQrTexture);
+  LoadedGuestQr := '';
   FreeAndNil(HostQrTexture);
   LoadedHostQr := '';
   FreeAndNil(ScreenLocalLobby);
@@ -360,6 +364,28 @@ end;
 procedure TScreenLocalLobby.SyncQr;
 begin
   SyncLocalQr(QrTexture, LoadedName, QrName);
+end;
+
+function HasGuestQr: boolean;
+begin
+  Poll;
+  if Online then
+    SyncLocalQr(GuestQrTexture, LoadedGuestQr, QrName)
+  else
+    SyncLocalQr(GuestQrTexture, LoadedGuestQr, '');
+  Result := Assigned(GuestQrTexture) and not GuestQrTexture.IsEmpty;
+end;
+
+function DrawGuestQr(X, Y, Width, Height: single): boolean;
+begin
+  Result := HasGuestQr;
+  if not Result then Exit;
+  GuestQrTexture.X := X;
+  GuestQrTexture.Y := Y;
+  GuestQrTexture.W := Width;
+  GuestQrTexture.H := Height;
+  GuestQrTexture.Z := 0;
+  Renderer.DrawTexture(GuestQrTexture);
 end;
 
 function DrawPrivateHostQr(X, Y, Width, Height: single): boolean;

@@ -359,8 +359,81 @@ begin
 end;
 
 procedure DrawLocalPerformanceBar(const Title, Artist, Clock: UTF8String; Progress: real);
-var ArtistX: single;
+const
+  QrBarHeight = 84;
+  QrProgressY = 82;
+  QrMaxSize = 74;
+var
+  ArtistX, Ratio, QrW, QrH, QrX, QrY: single;
+  QrTextW, QrTextX, SepX, ClockW, ClockX, InfoW: single;
+  QrHeading, QrSub: UTF8String;
+  SavedDepth: boolean;
 begin
+  if HasGuestQr then
+  begin
+    if (RenderW > 0) and (RenderH > 0) and (ScreenW > 0) and (ScreenH > 0) then
+      Ratio := (RenderW / RenderH) * (ScreenH / ScreenW)
+    else
+      Ratio := 1;
+    QrW := Min(QrMaxSize, QrMaxSize * Ratio);
+    QrH := QrW / Ratio;
+    QrX := 764 - QrW;
+    QrY := (QrProgressY - QrH) / 2;
+
+    QrHeading := LocalText('Pide canción', 'Request song');
+    QrSub := LocalText('Escanea el QR', 'Scan the QR');
+    SetFontFamily(0);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    SetFontStyle(1);
+    SetFontSize(15);
+    QrTextW := TextWidth(QrHeading);
+    SetFontStyle(0);
+    SetFontSize(13);
+    QrTextW := Min(132.0, Max(QrTextW, TextWidth(QrSub)));
+    QrTextX := QrX - 12 - QrTextW;
+    SepX := QrTextX - 14;
+
+    ClockW := 0;
+    ClockX := SepX;
+    if Clock <> '' then
+    begin
+      SetFontStyle(1);
+      SetFontSize(24);
+      ClockW := Min(106.0, TextWidth(Clock));
+      ClockX := SepX - 16 - ClockW;
+      InfoW := Max(120.0, ClockX - 16 - 82);
+    end
+    else
+      InfoW := Max(120.0, SepX - 16 - 82);
+
+    SavedDepth := Renderer.DepthTest;
+    Renderer.DepthTest := false;
+    try
+      Renderer.DrawQuad(0, 0, 0, 800, QrBarHeight, StageHeader.R, StageHeader.G, StageHeader.B, 0.88);
+      StageFill(SepX, 14, 1, 54, StageBorder);
+      StageRoundedFill(36, QrProgressY, 728, 2, 1, StageBorder);
+      if Progress > 0 then
+        StageRoundedFill(36, QrProgressY, 728 * EnsureRange(Progress, 0.0, 1.0), 2, 1, StageAccent);
+      DrawStageLogo(32, 16, 42, 49);
+      DrawGuestQr(QrX, QrY, QrW, QrH);
+      if Artist <> '' then
+      begin
+        StageLabel(82, 10, InfoW, 28, Title, StageText, true);
+        StageLabel(83, 47, InfoW, 18, Artist, StageMuted);
+      end
+      else
+        StageLabel(82, 25, InfoW, 28, Title, StageText, true);
+      if Clock <> '' then
+        StageLabel(ClockX, 26, ClockW + 4, 24, Clock, StageText, true);
+      StageLabel(QrTextX, 20, QrTextW + 4, 15, QrHeading, StageText, true);
+      StageLabel(QrTextX, 44, QrTextW + 4, 13, QrSub, StageSecondary);
+    finally
+      Renderer.DepthTest := SavedDepth;
+    end;
+    Exit;
+  end;
+
   Renderer.DrawQuad(0, 0, 0, 800, 42, StageHeader.R, StageHeader.G, StageHeader.B, 0.88);
   DrawStageLogo(31, 2, 30, 36);
   StageLabel(64, 6, 432, 25, Title, StageText, true);
