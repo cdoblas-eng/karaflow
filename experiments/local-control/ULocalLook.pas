@@ -51,6 +51,7 @@ procedure DrawLocalChartGuides(Top: integer);
 procedure DrawLocalPlayerBadges(Index: integer; const Name: UTF8String; Score: integer; ShowScore: boolean);
 procedure DrawLocalLyricsArea(Duet: boolean);
 procedure DrawLocalCountdownBar(X, Y, W, H: single; RemainingMS, TotalMS: integer);
+procedure DrawLocalNowPlayingBar(Playing: boolean; const Title, Artist: UTF8String);
 procedure DrawLocalResumeCountdown(RemainingMS, TotalMS: integer);
 function ScoreRatingIndex(Score: integer): integer;
 function ScoreRatingText(Rating: integer): UTF8String;
@@ -449,6 +450,69 @@ begin
       StageRoundedFill(X, Y, W * Progress, H, Radius, StageAccent);
   finally
     Renderer.DepthTest := SavedDepth;
+  end;
+end;
+
+procedure DrawLocalNowPlayingBar(Playing: boolean; const Title, Artist: UTF8String);
+const
+  BarX = 36;
+  BarY = 536;
+  BarW = 728;
+  BarH = 46;
+  RightEdge = BarX + BarW - 18;
+var
+  Badge, ArtistLine: UTF8String;
+  BadgeW, SepX, TrackX, AvailW, RawTitleW, RawArtistW, TitleMaxW, ArtistX: single;
+begin
+  if Playing then
+  begin
+    StageCard(BarX, BarY, BarW, BarH, StageSurface, StageSecondary);
+    StageRoundedFill(BarX + 7, BarY + 9, 3, BarH - 18, 1.5, StageSecondary);
+    Badge := LocalText('SONANDO EN LA SALA', 'NOW PLAYING');
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(13);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    BadgeW := TextWidth(Badge);
+    StageLabel(BarX + 18, BarY + 15, BadgeW + 4, 13, Badge, StageSecondary, true);
+
+    SepX := BarX + 18 + BadgeW + 14;
+    StageFill(SepX, BarY + 11, 1, BarH - 22, StageBorder);
+    TrackX := SepX + 14;
+    AvailW := Max(80.0, RightEdge - TrackX);
+
+    SetFontFamily(0);
+    SetFontStyle(1);
+    SetFontSize(18);
+    SetFontItalic(false);
+    SetFontReflection(false, 0);
+    RawTitleW := TextWidth(Title);
+
+    if Artist <> '' then
+    begin
+      ArtistLine := UTF8String('· ') + Artist;
+      SetFontFamily(0);
+      SetFontStyle(0);
+      SetFontSize(16);
+      SetFontItalic(false);
+      SetFontReflection(false, 0);
+      RawArtistW := TextWidth(ArtistLine);
+      TitleMaxW := Max(AvailW * 0.52, AvailW - Min(RawArtistW + 12, AvailW * 0.44));
+      StageLabel(TrackX, BarY + 11, TitleMaxW, 18, Title, StageText, true);
+      ArtistX := TrackX + Min(RawTitleW, TitleMaxW) + 12;
+      if RightEdge - ArtistX >= 36 then
+        StageLabel(ArtistX, BarY + 13, RightEdge - ArtistX, 16, ArtistLine, StageMuted);
+    end
+    else
+      StageLabel(TrackX, BarY + 11, AvailW, 18, Title, StageText, true);
+  end
+  else
+  begin
+    StageCard(BarX, BarY, BarW, BarH, StageSurface, StageBorder);
+    StageLabel(BarX + 18, BarY + 14, BarW - 36, 15,
+      LocalText('El anfitrión dirige la sesión desde su móvil.', 'The host runs the session from their phone.'),
+      StageMuted);
   end;
 end;
 
