@@ -202,12 +202,14 @@ class Room:
             public['inviteUrl'] = self.invite_url
         return public, 200
 
-    def find_songs(self, query, offset, language='', genre='', decade='', format_filter='', *, guest=False):
+    def find_songs(self, query, offset, language='', genre='', decade='', format_filter='', *,
+                   guest=False, page_size=None):
         state = self.refresh()
         if not state:
             return {'code': 'engine-unavailable'}, 503
+        size = page_size if page_size is not None else (GUEST_PAGE_SIZE if guest else PAGE_SIZE)
         return {**search(state['catalog'], query, offset, language, genre, decade, format_filter,
-                         page_size=GUEST_PAGE_SIZE if guest else PAGE_SIZE),
+                         page_size=size),
                 'instance': state['instance'], 'catalogRevision': state.get('catalogRevision')}, 200
 
     def enqueue(self, guest, request_id, instance, song_id):

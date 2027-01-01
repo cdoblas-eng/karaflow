@@ -4,6 +4,9 @@
 
 'use strict';
 
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_KEY = 'karaflow-catalog-page-size';
+
 class CatalogSearch {
   constructor(request, onChange) {
     this.request = request;
@@ -15,20 +18,54 @@ class CatalogSearch {
     this.genre = document.getElementById('filter-genre');
     this.decade = document.getElementById('filter-decade');
     this.format = document.getElementById('filter-format');
+    this.pageSizeSelect = document.getElementById('catalog-page-size');
+    this.pageIndicator = document.getElementById('catalog-page-indicator');
     this.facetsKey = '';
     for (const select of [this.language, this.genre, this.decade, this.format]) {
       if (select) select.addEventListener('change', () => this.load(0));
+    }
+    this.pageSize = this.initialPageSize();
+    if (this.pageSizeSelect) {
+      this.pageSizeSelect.addEventListener('change', () => {
+        const selected = Number(this.pageSizeSelect.value);
+        if (!Number.isInteger(selected) || selected < 1) return;
+        this.pageSize = selected;
+        try {
+          sessionStorage.setItem(PAGE_SIZE_KEY, String(selected));
+        } catch {}
+        this.load(0);
+      });
     }
     this.previous = document.getElementById('catalog-previous');
     this.next = document.getElementById('catalog-next');
     this.pages = document.getElementById('guest-catalog-pages');
     this.results = [];
+    this.offset = 0;
     this.key = '';
     this.serial = 0;
     this.timer = null;
     this.input.addEventListener('input', () => this.load(0, 180));
-    this.previous.addEventListener('click', () => this.load(Math.max(0, this.offset - this.pageSize)));
-    this.next.addEventListener('click', () => this.load(this.offset + this.pageSize));
+    this.previous.addEventListener('click', () => this.goToOffset(Math.max(0, this.offset - this.pageSize)));
+    this.next.addEventListener('click', () => this.goToOffset(this.offset + this.pageSize));
+  }
+
+  initialPageSize() {
+    if (!this.pageSizeSelect) return DEFAULT_PAGE_SIZE;
+    try {
+      const saved = sessionStorage.getItem(PAGE_SIZE_KEY);
+      if (saved && [...this.pageSizeSelect.options].some(option => option.value === saved)) {
+        this.pageSizeSelect.value = saved;
+      }
+    } catch {}
+    const selected = Number(this.pageSizeSelect.value);
+    return Number.isInteger(selected) && selected >= 1 ? selected : DEFAULT_PAGE_SIZE;
+  }
+
+  goToOffset(offset) {
+    this.load(offset);
+    if (this.panel && this.panel.getBoundingClientRect().top < 0) {
+      this.panel.scrollIntoView({block: 'start'});
+    }
   }
 
   update(state) {
@@ -43,6 +80,7 @@ class CatalogSearch {
       clearTimeout(this.timer);
       this.results = [];
       this.summary.textContent = '';
+      if (this.pageIndicator) this.pageIndicator.textContent = '';
       if (this.pages) this.pages.hidden = true;
     }
   }
@@ -78,10 +116,15 @@ class CatalogSearch {
     this.results = [];
     this.previous.disabled = this.next.disabled = true;
     this.summary.textContent = 'Buscando canciones…';
+    if (this.pageIndicator) this.pageIndicator.textContent = '';
     this.onChange();
     this.timer = setTimeout(async () => {
       try {
-        const query = new URLSearchParams({q: this.input.value.trim(), offset: String(offset)});
+        const query = new URLSearchParams({
+          q: this.input.value.trim(),
+          offset: String(offset),
+          pageSize: String(this.pageSize),
+        });
         if (this.language?.value) query.set('language', this.language.value);
         if (this.genre?.value) query.set('genre', this.genre.value);
         if (this.decade?.value) query.set('decade', this.decade.value);
@@ -98,9 +141,22 @@ class CatalogSearch {
           this.load(0);
           return;
         }
+        if (page.total > 0 && page.songs.length === 0 && offset > 0) {
+          this.load(0);
+          return;
+        }
         this.results = page.songs;
         this.pageSize = page.pageSize;
+        if (this.pageSizeSelect
+            && [...this.pageSizeSelect.options].some(option => option.value === String(this.pageSize))) {
+          this.pageSizeSelect.value = String(this.pageSize);
+        }
+        const totalPages = page.total ? Math.ceil(page.total / this.pageSize) : 0;
+        const currentPage = totalPages ? Math.floor(offset / this.pageSize) + 1 : 0;
         if (this.pages) this.pages.hidden = page.total <= this.pageSize;
+        if (this.pageIndicator) {
+          this.pageIndicator.textContent = totalPages > 1 ? `Página ${currentPage} de ${totalPages}` : '';
+        }
         this.previous.disabled = offset === 0;
         this.next.disabled = offset + page.songs.length >= page.total;
         this.summary.textContent = page.total

@@ -153,11 +153,13 @@ def run(binary, address):
                 assert call(guest, '/api/session/navigate', navigation, token)[0] == 403
                 assert call(remote, '/api/session/navigate', navigation, token)[0] == 401
                 assert call(remote, '/api/session/navigate', navigation, remote_token, Origin=guest)[0] == 403
-                assert call(guest, '/api/catalog?offset=5', token=token)[1]['pageSize'] == 5
-                assert len(call(guest, '/api/catalog?offset=5', token=token)[1]['songs']) == 3
+                assert call(guest, '/api/catalog', token=token)[1]['pageSize'] == 20
+                assert call(guest, '/api/catalog?offset=5&pageSize=5', token=token)[1]['pageSize'] == 5
+                assert len(call(guest, '/api/catalog?offset=5&pageSize=5', token=token)[1]['songs']) == 3
                 assert call(guest, '/api/catalog?q=sanchez&format=duo&decade=1990s&language=espanol',
                             token=token)[1]['total'] == 4
-                assert call(guest, '/api/catalog?q=%FF', token=token)[0] == 400
+                for invalid in ('q=%FF', 'pageSize=0', 'pageSize=101', 'pageSize=abc', 'pageSize=5&pageSize=10'):
+                    assert call(guest, '/api/catalog?' + invalid, token=token)[0] == 400
                 assert call(guest, '/api/suggestions')[0] == 403
                 assert call(guest, '/api/suggestions', {'title': 'cancion nueva', 'artist': 'BEYONCE'}, token)[0] == 201
                 updated = call(host, '/api/suggestions')[1]['suggestions'][0]
@@ -259,6 +261,14 @@ def run(binary, address):
                 remote, remote_token = initial['hostMobileUrl'].split('/#')
                 guest, invite = initial['inviteUrl'].split('/#')
                 guest_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                default_page = call(guest, '/api/catalog', token=guest_token)[1]
+                assert (default_page['total'], default_page['pageSize'], len(default_page['songs'])) == (31, 20, 20)
+                second_page = call(guest, '/api/catalog?offset=20', token=guest_token)[1]
+                assert (second_page['pageSize'], len(second_page['songs'])) == (20, 11)
+                large_page = call(guest, '/api/catalog?pageSize=50', token=guest_token)[1]
+                assert (large_page['pageSize'], len(large_page['songs'])) == (50, 31)
+                host_page = call(host, '/api/catalog')[1]
+                assert (host_page['pageSize'], len(host_page['songs'])) == (20, 20)
                 turns = []
                 for index in range(31):
                     order = {'instance': initial['instance'], 'requestId': f'reorder-{index}',

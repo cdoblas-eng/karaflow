@@ -8,6 +8,9 @@ use unicode_casefold::UnicodeCaseFold;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 pub const MAX_SONGS: usize = 8192;
+pub const DEFAULT_PAGE_SIZE: usize = 20;
+pub const MIN_PAGE_SIZE: usize = 1;
+pub const MAX_PAGE_SIZE: usize = 100;
 const MISSING: &str = "__missing__";
 
 #[derive(Clone, Debug, Serialize)]
@@ -44,6 +47,7 @@ pub struct RawSong {
 pub struct Search {
     pub query: String,
     pub offset: usize,
+    pub page_size: Option<usize>,
     pub language: String,
     pub genre: String,
     pub decade: String,

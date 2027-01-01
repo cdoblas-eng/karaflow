@@ -70,9 +70,21 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
             </select>
           </label>
         </div>
-        <p id="catalog-summary" role="status"></p>
+        <div class="catalog-toolbar">
+          <p id="catalog-summary" role="status"></p>
+          <label class="page-size-control" for="catalog-page-size">Por página
+            <select id="catalog-page-size" aria-label="Canciones por página">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+        </div>
         <div class="catalog-pages">
           <button id="catalog-previous" type="button" disabled>Anterior</button>
+          <span id="catalog-page-indicator" class="page-indicator" aria-live="polite"></span>
           <button id="catalog-next" type="button" disabled>Siguiente</button>
         </div>
       </div>

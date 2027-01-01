@@ -50,9 +50,21 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
         <div id="catalog-search" hidden>
           <label for="song-query">Buscar por título o artista</label>
           <input id="song-query" type="search" maxlength="96">
-          <p id="catalog-summary" role="status"></p>
+          <div class="catalog-toolbar">
+            <p id="catalog-summary" role="status"></p>
+            <label class="page-size-control" for="catalog-page-size">Por página
+              <select id="catalog-page-size" aria-label="Canciones por página">
+                <option value="5">5</option>
+                <option value="10">10</option>
+                <option value="20" selected>20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </label>
+          </div>
           <div class="button-row" id="guest-catalog-pages">
             <button type="button" id="catalog-previous" class="secondary" disabled>Anterior</button>
+            <span id="catalog-page-indicator" class="page-indicator" aria-live="polite"></span>
             <button type="button" id="catalog-next" class="secondary" disabled>Siguiente</button>
           </div>
         </div>

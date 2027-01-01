@@ -353,8 +353,8 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(search(songs, '', 0, format_filter='solo')['total'], 2)
         counts = {x['value']: x['count'] for x in page['facets']['genre']}
         self.assertEqual(counts, {'pop': 1, 'regueton': 2, '__missing__': 1})
-        self.assertEqual(search(songs * 20, '', 24)['offset'], 24)
-        self.assertEqual(len(search(songs * 20, '', 24)['songs']), 24)
+        self.assertEqual(search(songs * 20, '', 20)['offset'], 20)
+        self.assertEqual(len(search(songs * 20, '', 20)['songs']), 20)
         with self.assertRaises(ValueError):
             project([rows[0], rows[0]])
 
@@ -393,17 +393,24 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(get(guest, '/api/catalog?genre=pop', token)[1]['total'], 0)
             self.assertEqual(get(guest, '/api/catalog?decade=__missing__&format=__missing__', token)[1]['total'], 2)
             self.assertEqual(get(guest, '/api/catalog?format=duo', token)[1]['total'], 0)
-            for invalid in ('offset=-1', 'offset=8200', 'q=A&q=B', 'q=%FF', 'q=' + 'x'*97,
+            for invalid in ('offset=-1', 'offset=8200', 'pageSize=0', 'pageSize=-1', 'pageSize=101',
+                            'pageSize=abc', 'pageSize=10&pageSize=20', 'q=A&q=B', 'q=%FF', 'q=' + 'x'*97,
                             'genre=pop&genre=rock', 'language=' + 'x'*121):
                 self.assertEqual(get(guest, '/api/catalog?' + invalid, token)[0], 400)
-            room.engine.catalog = [dict(room.engine.catalog[0], id=str(index)) for index in range(12)]
+            room.engine.catalog = [dict(room.engine.catalog[0], id=str(index)) for index in range(25)]
             room.last_read = float('-inf')
-            for offset, expected in ((0, range(5)), (5, range(5, 10)), (10, range(10, 12))):
+            for offset, expected in ((0, range(20)), (20, range(20, 25))):
                 _, page = get(guest, f'/api/catalog?offset={offset}', token)
-                self.assertEqual((page['total'], page['pageSize']), (12, 5))
+                self.assertEqual((page['total'], page['pageSize']), (25, 20))
+                self.assertEqual([song['id'] for song in page['songs']], list(map(str, expected)))
+            for offset, expected in ((0, range(5)), (5, range(5, 10)), (20, range(20, 25))):
+                _, page = get(guest, f'/api/catalog?offset={offset}&pageSize=5', token)
+                self.assertEqual((page['total'], page['pageSize']), (25, 5))
                 self.assertEqual([song['id'] for song in page['songs']], list(map(str, expected)))
             _, page = get(host, '/api/catalog')
-            self.assertEqual((len(page['songs']), page['pageSize']), (12, 24))
+            self.assertEqual((len(page['songs']), page['pageSize']), (20, 20))
+            _, page = get(host, '/api/catalog?pageSize=50')
+            self.assertEqual((len(page['songs']), page['pageSize']), (25, 50))
 
 
 class AutoEngine(QueueEngine):

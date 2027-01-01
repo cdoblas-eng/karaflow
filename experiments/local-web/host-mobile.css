@@ -65,4 +65,36 @@ button.secondary:hover:not(:disabled) { background: #30425d; }
 #queue-catalog { margin-top: 1.2rem; }
 #queue-catalog summary { cursor: pointer; color: #1fd4ff; padding: .45rem 0; }
 #song-query { display: block; width: 100%; padding: .65rem; margin: .35rem 0; font: inherit; }
+.catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .65rem;
+  margin: .5rem 0;
+}
+.catalog-toolbar p { margin: 0; }
+.page-size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: #9eb0c7;
+  font-size: .9rem;
+}
+.page-size-control select {
+  min-height: 2.5rem;
+  padding: .25rem .55rem;
+  border: 1px solid #28374e;
+  border-radius: var(--radius-control);
+  background: #162030;
+  color: #f5f8fc;
+  font: inherit;
+}
+.page-indicator {
+  align-self: center;
+  color: #9eb0c7;
+  font-size: .88rem;
+  text-align: center;
+}
+.page-indicator:empty { display: none; }
 #catalog-results { list-style: none; padding: 0; margin: 0; }

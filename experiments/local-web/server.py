@@ -17,7 +17,7 @@ from threading import Event, Thread
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from catalog import MAX_FILTER, MAX_QUERY, MAX_SONGS, folded, project
+from catalog import MAX_FILTER, MAX_PAGE_SIZE, MAX_QUERY, MAX_SONGS, MIN_PAGE_SIZE, folded, project
 from invite_qr import generate
 from lobby import LobbyPublisher
 from queueing import Room
@@ -211,17 +211,23 @@ class Handler(BaseHTTPRequestHandler):
     def catalog_response(self):
         try:
             raw = urlsplit(self.path).query
-            args = parse_qs(raw, keep_blank_values=True, max_num_fields=6,
+            args = parse_qs(raw, keep_blank_values=True, max_num_fields=7,
                             strict_parsing=True, errors='strict') if raw else {}
             q = args.get('q', [''])
             offset = args.get('offset', ['0'])
+            page_size = args.get('pageSize')
             filters = [args.get(name, ['']) for name in ('language', 'genre', 'decade', 'format')]
-            if (set(args) - {'q', 'offset', 'language', 'genre', 'decade', 'format'} or len(q) != 1 or len(q[0]) > MAX_QUERY
+            if (set(args) - {'q', 'offset', 'pageSize', 'language', 'genre', 'decade', 'format'}
+                    or len(q) != 1 or len(q[0]) > MAX_QUERY
                     or len(offset) != 1 or not re.fullmatch(r'[0-9]{1,4}', offset[0])
                     or int(offset[0]) > MAX_SONGS
+                    or (page_size is not None and (
+                        len(page_size) != 1 or not re.fullmatch(r'[0-9]{1,3}', page_size[0])
+                        or not MIN_PAGE_SIZE <= int(page_size[0]) <= MAX_PAGE_SIZE))
                     or any(len(value) != 1 or len(value[0]) > MAX_FILTER for value in filters)):
                 raise ValueError()
             language, genre, decade, format_filter = (folded(value[0].strip()) for value in filters)
+            size = int(page_size[0]) if page_size is not None else None
         except ValueError:
             self.send_json(400, {'code': 'invalid-search'})
             return
@@ -231,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                 data, code = {'code': 'guest-required'}, 401
             else:
                 data, code = room.find_songs(q[0], int(offset[0]), language, genre, decade, format_filter,
-                                             guest=not self.server.is_host)
+                                             guest=not self.server.is_host, page_size=size)
         self.send_json(code, data)
 
     def do_POST(self):

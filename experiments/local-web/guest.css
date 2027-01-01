@@ -55,6 +55,11 @@ body:has(.guest-shell) {
 .guest-shell button:not(:disabled) { background: #ff8a1f; color: #170c04; }
 .guest-shell button:hover:not(:disabled) { background: #ffa347; }
 .guest-shell .catalog-pages button:not(:disabled) { background: #1e2d42; color: #f5f8fc; }
+.guest-shell .page-size-control select {
+  border-color: #354966;
+  background: #131b27;
+  color: #f5f8fc;
+}
 .guest-shell .guest-suggestions summary { color: #6ce3ff; }
 .guest-tabs {
   display: flex;

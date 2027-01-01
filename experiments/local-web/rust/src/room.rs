@@ -399,11 +399,12 @@ impl Room {
         (200, data)
     }
 
-    pub fn search(&mut self, search: &Search, guest: bool) -> Reply {
+    pub fn search(&mut self, search: &Search) -> Reply {
         let Some(state) = self.refresh(false) else {
             return code(503, "engine-unavailable");
         };
-        let mut page = catalog::search(&state.catalog, search, if guest { 5 } else { 24 });
+        let size = search.page_size.unwrap_or(catalog::DEFAULT_PAGE_SIZE);
+        let mut page = catalog::search(&state.catalog, search, size);
         page["instance"] = json!(state.instance);
         page["catalogRevision"] = json!(state.catalog_revision);
         (200, page)

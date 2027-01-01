@@ -4,7 +4,7 @@
 
 El empaquetado compila `karaflow-web` con el `Cargo.lock` de `rust/` y lo incluye en el ZIP. `Karaflow.command` arranca USDX en el perfil aislado y supervisa el servidor. El servidor usa el mismo protocolo de socket local que la v0.2.1 y conserva el esquema SQLite de sugerencias. El panel del anfitrión escucha en loopback y el acceso de invitados usa la dirección privada de la Wi‑Fi.
 
-En el móvil, la vista de invitados tiene dos pestañas para alternar entre el catálogo y la cola. Mantiene el buscador a la vista, filtros plegables y cinco filas por página. En pantallas anchas se muestran ambas secciones.
+En el móvil, la vista de invitados tiene dos pestañas para alternar entre el catálogo y la cola. Mantiene el buscador a la vista, filtros plegables, 20 canciones por página por defecto y selector de paginación para elegir otro tamaño. En pantallas anchas se muestran ambas secciones.
 
 Desde la `0.3.5-dev`, **Abrir mando privado del anfitrión** en el panel del Mac muestra un QR y enlace privados de la sesión. En el móvil, el mando permite preparar y confirmar la configuración de dos jugadores de Sing, abrir la sala de espera y autorizar el inicio de la primera petición. El mando usa un puerto LAN y una credencial efímera independientes de los invitados. El acceso es por HTTP en la Wi‑Fi de confianza. El lanzador habilita el mando al anunciar invitados en la LAN. Para lanzarlo manualmente con Axum, añade `--remote-host` a `--guest-address`.
 
@@ -64,7 +64,7 @@ python3 -Bu experiments/local-web/server.py /private/tmp/usdx-EJEMPLO \
   --guest-address 192.168.1.145 --guest-port 8766
 ```
 
-Busca palabras del título y el artista, juntas o por separado. La búsqueda admite texto sin tildes y muestra hasta 24 resultados por página. Se puede combinar con los filtros de idioma y género. Las canciones sin género tienen su propia opción. Cuando varias entradas tienen el mismo título y artista, la lista muestra «Versión n de m» junto con Solo o Dúo y los metadatos disponibles. Cada botón añade a la cola la versión de su propio TXT. Para iniciar un turno, el anfitrión deja USDX en el selector con dos jugadores en modo normal. Si se pulsa F5, se regeneran los IDs del catálogo y las peticiones antiguas caducan. Para incluir cambios hechos en la biblioteca habitual, abre un perfil aislado nuevo con el lanzador.
+Busca palabras del título y el artista, juntas o por separado. La búsqueda admite texto sin tildes, muestra 20 resultados por página por defecto y permite elegir otro tamaño de página desde el selector de paginación. Se puede combinar con los filtros de idioma y género. Las canciones sin género tienen su propia opción. Cuando varias entradas tienen el mismo título y artista, la lista muestra «Versión n de m» junto con Solo o Dúo y los metadatos disponibles. Cada botón añade a la cola la versión de su propio TXT. Para iniciar un turno, el anfitrión deja USDX en el selector con dos jugadores en modo normal. Si se pulsa F5, se regeneran los IDs del catálogo y las peticiones antiguas caducan. Para incluir cambios hechos en la biblioteca habitual, abre un perfil aislado nuevo con el lanzador.
 
 ## Arranque con las dos pistas sintéticas
 

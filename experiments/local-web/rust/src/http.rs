@@ -322,7 +322,7 @@ fn search_query(query: Option<&str>) -> Option<Search> {
             };
             let field = decode(field)?;
             let value = decode(value)?;
-            if !used.insert(field.clone()) || used.len() > 6 {
+            if !used.insert(field.clone()) || used.len() > 7 {
                 return None;
             }
             match field.as_str() {
@@ -335,6 +335,16 @@ fn search_query(query: Option<&str>) -> Option<Search> {
                     if search.offset > catalog::MAX_SONGS {
                         return None;
                     }
+                }
+                "pageSize"
+                    if (1..=3).contains(&value.len())
+                        && value.bytes().all(|c| c.is_ascii_digit()) =>
+                {
+                    let size: usize = value.parse().ok()?;
+                    if !(catalog::MIN_PAGE_SIZE..=catalog::MAX_PAGE_SIZE).contains(&size) {
+                        return None;
+                    }
+                    search.page_size = Some(size);
                 }
                 field @ ("language" | "genre" | "decade" | "format")
                     if value.chars().count() <= 120 =>
@@ -386,7 +396,7 @@ async fn get_api(State(site): State<Site>, request: Request) -> Response {
         }
         if path == "/api/catalog" {
             return search
-                .map(|search| room.search(&search, !site.host))
+                .map(|search| room.search(&search))
                 .unwrap_or_else(|| code(400, "invalid-search"));
         }
         let (status, mut data) = room.status(site.host && site.remote_token.is_none());

@@ -7,8 +7,10 @@ from collections import Counter
 import re
 import unicodedata
 
-PAGE_SIZE = 24
-GUEST_PAGE_SIZE = 5
+PAGE_SIZE = 20
+GUEST_PAGE_SIZE = 20
+MIN_PAGE_SIZE = 1
+MAX_PAGE_SIZE = 100
 MAX_QUERY = 96
 MAX_FILTER = 120
 MISSING = '__missing__'
