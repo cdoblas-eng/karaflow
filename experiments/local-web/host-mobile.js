@@ -73,6 +73,19 @@ const controls = ['prepare', 'confirm', 'lobby', 'start', 'pause', 'skip', 'stop
 const TOKEN_KEY = 'karaflow-mobile-host';
 const STATUS_TIMEOUT_MS = 5000;
 const ACTION_TIMEOUT_MS = 8000;
+const SOURCE_SEARCH_TIMEOUT_MS = 30000;
+const SOURCE_INSTALL_TIMEOUT_MS = 100000;
+const sourceErrors = {
+  'source-busy': 'Ya hay una operación en curso. Espera a que termine.',
+  'source-unavailable': 'El repositorio no está disponible. Inténtalo más tarde.',
+  'source-timeout': 'El repositorio tardó demasiado en responder. Inténtalo de nuevo.',
+  'source-too-large': 'El repositorio es demasiado grande para consultarlo desde KaraFlow.',
+  'song-unavailable': 'La canción ya no está en el repositorio. Repite la búsqueda.',
+  'already-installed': 'Ya existe una carpeta con ese nombre en la biblioteca.',
+  'invalid-package': 'La carpeta debe contener un TXT de UltraStar y el audio que indica el TXT.',
+  'package-too-large': 'Este paquete supera el tamaño admitido.',
+  'import-unavailable': 'No se pudo copiar la canción a la biblioteca.',
+};
 
 function readStorage(key) {
   try {
@@ -117,8 +130,160 @@ let queueKey;
 let catalogKey;
 let refreshTimer = null;
 let refreshController = null;
+let sourcesLoadedToken = null;
+let sourcesLoading = false;
+let sourcesRetryAfter = 0;
+let sourcePending = false;
+let reloadExpected = false;
+let reloadSeen = false;
+let catalogBeforeAction = null;
+const installedSongs = new Set();
 const auth = () => ({Authorization: 'Bearer ' + token});
 const search = new CatalogSearch((route, signal) => fetch(route.slice(1), {headers: auth(), signal}), render);
+
+function setSourceNotice(text, kind = 'info') {
+  const element = $('song-source-notice');
+  element.textContent = text;
+  if (!text) {
+    delete element.dataset.kind;
+    element.setAttribute('role', 'status');
+    return;
+  }
+  element.dataset.kind = kind;
+  element.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+}
+
+function resetSongSources() {
+  sourcesLoadedToken = null;
+  sourcesRetryAfter = 0;
+  reloadExpected = false;
+  reloadSeen = false;
+  catalogBeforeAction = null;
+  installedSongs.clear();
+  $('song-sources').hidden = true;
+  $('song-source-search').hidden = false;
+  $('song-source').replaceChildren();
+  $('song-source-results').replaceChildren();
+  setSourceNotice('');
+  $('song-source-progress').textContent = '';
+}
+
+function updateSongSources(current) {
+  if (!reloadExpected || !current) return;
+  if (current.catalogReloadPending) {
+    reloadSeen = true;
+    $('song-source-progress').textContent =
+      'Pendiente de recarga. KaraFlow actualizará el catálogo en cuanto pueda hacerlo entre canciones.';
+  } else if (reloadSeen || current.catalogRevision !== catalogBeforeAction) {
+    reloadExpected = false;
+    reloadSeen = false;
+    $('song-source-progress').textContent = 'Catálogo actualizado.';
+  }
+}
+
+async function loadSongSources() {
+  if (!token || sourcesLoading || sourcesLoadedToken === token || Date.now() < sourcesRetryAfter) return;
+  sourcesLoading = true;
+  const requestedToken = token;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ACTION_TIMEOUT_MS);
+  try {
+    const response = await fetch('api/song-sources', {
+      headers: {Authorization: 'Bearer ' + requestedToken},
+      signal: controller.signal,
+    });
+    if (token !== requestedToken) return;
+    if (response.status === 401) {
+      clearToken();
+      state = null;
+      $('phase').textContent = 'Escanea el QR privado vigente en el panel del Mac.';
+      render();
+      return;
+    }
+    if (response.status === 404) {
+      sourcesLoadedToken = requestedToken;
+      $('song-sources').hidden = true;
+      return;
+    }
+    $('song-sources').hidden = false;
+    if (!response.ok) {
+      $('song-source-search').hidden = true;
+      setSourceNotice('No se pudieron cargar los repositorios configurados.', 'error');
+      sourcesLoadedToken = requestedToken;
+      return;
+    }
+    const {sources = []} = await response.json();
+    if (token !== requestedToken) return;
+    const select = $('song-source');
+    select.replaceChildren(...sources.map(source => new Option(source.name, source.id)));
+    $('song-source-search').hidden = sources.length === 0;
+    setSourceNotice(sources.length === 0 ? 'No hay repositorios configurados.' : '');
+    sourcesLoadedToken = requestedToken;
+  } catch {
+    sourcesRetryAfter = Date.now() + 5000;
+  } finally {
+    clearTimeout(timeout);
+    sourcesLoading = false;
+  }
+}
+
+async function songSourceRequest(body, waiting, onSuccess, {timeoutMs = SOURCE_SEARCH_TIMEOUT_MS, onError} = {}) {
+  if (sourcePending || !token) return;
+  sourcePending = true;
+  setSourceNotice(waiting);
+  const requestedToken = token;
+  const revisionBefore = state?.catalogRevision;
+  const section = $('song-sources');
+  const fields = Array.from(section.querySelectorAll('button, input, select'));
+  for (const field of fields) field.disabled = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch('api/song-sources', {
+      method: 'POST',
+      headers: {Authorization: 'Bearer ' + requestedToken, 'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (token !== requestedToken) return;
+    if (response.status === 401) {
+      clearToken();
+      state = null;
+      $('phase').textContent = 'Escanea el QR privado vigente en el panel del Mac.';
+      render();
+      return;
+    }
+    if (!response.ok) {
+      setSourceNotice(sourceErrors[data.code] ?? 'No se pudo completar la operación.', 'error');
+      onError?.(data);
+      return;
+    }
+    setSourceNotice('');
+    if (data.catalogReloadPending) {
+      catalogBeforeAction = revisionBefore;
+      reloadExpected = true;
+      reloadSeen = false;
+      $('song-source-progress').textContent = 'Pendiente de recarga del catálogo.';
+      updateSongSources(state);
+    }
+    onSuccess?.(data);
+  } catch {
+    if (token !== requestedToken) return;
+    setSourceNotice(
+      controller.signal.aborted
+        ? 'La operación tardó demasiado. Inténtalo de nuevo.'
+        : 'Se perdió la conexión con KaraFlow.',
+      'error',
+    );
+  } finally {
+    clearTimeout(timeout);
+    sourcePending = false;
+    for (const field of fields) {
+      field.disabled = field.dataset.installed === 'true';
+    }
+  }
+}
 
 function render() {
   $('controls').hidden = !state;
@@ -189,6 +354,7 @@ function render() {
   }
   $('empty').hidden = queue.length > 0;
   $('queue-title').textContent = queue.length ? `Cola · ${queue.length}` : 'Cola';
+  updateSongSources(state);
   search.update(state);
   const songs = state.catalogRevision ? search.results : state.catalog ?? [];
   const lookup = JSON.stringify([state.instance, songs, queue, sending]);
@@ -229,6 +395,7 @@ function clearToken() {
   removeStorage(TOKEN_KEY);
   token = null;
   pausePolling();
+  resetSongSources();
 }
 
 function scheduleRefresh(delay = 800) {
@@ -269,6 +436,7 @@ async function refresh() {
     if (revision !== observed || token !== requestedToken) return;
     state = snapshot;
     render();
+    void loadSongSources();
   } catch {
     if (controller.signal.aborted && refreshController !== controller) return;
     if (revision !== observed || token !== requestedToken) return;
@@ -335,6 +503,71 @@ for (const [id, action] of [['pause', 'pause'], ['skip', 'skip'], ['stop', 'canc
       action: id === 'pause' && state.phase === 'paused' ? 'resume' : action});
   });
 }
+$('song-source').addEventListener('change', () => {
+  $('song-source-results').replaceChildren();
+  setSourceNotice('');
+});
+$('song-source-search').addEventListener('submit', event => {
+  event.preventDefault();
+  const source = $('song-source').value;
+  if (!source) return;
+  $('song-source-results').replaceChildren();
+  void songSourceRequest(
+    {action: 'search', source, q: $('song-source-query').value.trim()},
+    'Buscando…',
+    data => {
+      setSourceNotice(
+        data.total === 0
+          ? 'No se encontraron canciones.'
+          : data.total > data.results.length
+            ? `Mostrando ${data.results.length} de ${data.total}. Afina la búsqueda para ver el resto.`
+            : `${data.total} ${data.total === 1 ? 'canción encontrada' : 'canciones encontradas'}.`,
+      );
+      const list = $('song-source-results');
+      for (const song of data.results) {
+        const row = document.createElement('li');
+        const name = document.createElement('strong');
+        const button = document.createElement('button');
+        const installedKey = `${source}:${song.id}`;
+        const already = installedSongs.has(installedKey);
+        name.textContent = song.name;
+        button.type = 'button';
+        button.textContent = already ? 'En biblioteca' : 'Descargar';
+        button.disabled = already;
+        if (already) button.dataset.installed = 'true';
+        button.setAttribute('aria-label', 'Descargar ' + song.name);
+        button.addEventListener('click', () => {
+          void songSourceRequest(
+            {action: 'install', source, song: song.id},
+            `Descargando ${song.name}…`,
+            () => {
+              installedSongs.add(installedKey);
+              button.dataset.installed = 'true';
+              button.textContent = 'En biblioteca';
+              setSourceNotice(`${song.name} se guardó en la biblioteca.`, 'ok');
+            },
+            {
+              timeoutMs: SOURCE_INSTALL_TIMEOUT_MS,
+              onError: data => {
+                if (data?.code === 'already-installed') {
+                  installedSongs.add(installedKey);
+                  button.dataset.installed = 'true';
+                  button.textContent = 'En biblioteca';
+                }
+              },
+            },
+          );
+        });
+        row.append(name, button);
+        list.append(row);
+      }
+    },
+    {timeoutMs: SOURCE_SEARCH_TIMEOUT_MS},
+  );
+});
+$('song-source-reload').addEventListener('click', () => {
+  void songSourceRequest({action: 'reload'}, 'Solicitando recarga…', undefined, {timeoutMs: ACTION_TIMEOUT_MS});
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pausePolling();
   else wake();
@@ -344,6 +577,7 @@ window.addEventListener('online', wake);
 window.addEventListener('hashchange', () => {
   const incoming = captureFragment();
   if (incoming) {
+    if (incoming !== token) resetSongSources();
     token = incoming;
     if (!sending) void refresh();
   }

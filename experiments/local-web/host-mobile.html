@@ -70,6 +70,23 @@ https://polyformproject.org/licenses/noncommercial/1.0.0
         </div>
         <ul id="catalog-results"></ul>
       </details>
+      <details id="song-sources" hidden>
+        <summary>Añadir canciones a la biblioteca</summary>
+        <form id="song-source-search">
+          <label for="song-source">Repositorio</label>
+          <select id="song-source"></select>
+          <label for="song-source-query">Título o artista</label>
+          <input id="song-source-query" type="search" maxlength="96" enterkeyhint="search">
+          <button type="submit">Buscar</button>
+        </form>
+        <p id="song-source-notice" role="status"></p>
+        <p id="song-source-progress" role="status"></p>
+        <ul id="song-source-results"></ul>
+        <div class="button-row">
+          <button id="song-source-reload" type="button" class="secondary">Recargar biblioteca</button>
+        </div>
+        <p class="helper">Las canciones descargadas se añaden a la biblioteca del Mac y el catálogo se actualiza entre turnos.</p>
+      </details>
     </section>
   </main>
 </body>

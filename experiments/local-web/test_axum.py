@@ -11,6 +11,7 @@ from pathlib import Path
 import signal
 import socketserver
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import time
 
@@ -49,6 +50,8 @@ class Wire(socketserver.StreamRequestHandler):
                     next_phase = 'resuming' if phase in ('paused', 'resuming') else 'playing'
                     self.server.state = f'{next_phase} {active} {song} {pos} {last} {cause}'
                     self.wfile.write(f'{next_phase} {run}\n'.encode())
+            elif message == ['reload']:
+                self.wfile.write(b'reload-queued 0\n')
             elif message[0:1] in (['skip'], ['cancel']):
                 action, run = message
                 phase, active, _, _, last, cause = self.server.state.split()
@@ -80,10 +83,13 @@ def call(origin, path, body=None, token=None, **extra):
 
 
 @contextmanager
-def web(binary, profile, address):
+def web(binary, profile, address, *, song_library=None, song_worker=None):
     command = [binary, str(profile), '--port', '0', '--suggestions-db', str(profile / 'suggestions.sqlite3')]
     if address:
         command += ['--guest-address', address, '--guest-port', '0', '--remote-host']
+    if song_library is not None:
+        command += ['--song-library', str(song_library), '--song-worker', str(song_worker),
+                    '--song-python', sys.executable]
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
         try:
             origin = process.stdout.readline().strip()
@@ -150,6 +156,8 @@ def run(binary, address):
                 assert not call(remote, '/api/autoplay', {'enabled': False}, remote_token)[1]['enabled']
                 assert call(remote, '/api/catalog')[0] == 401
                 assert len(call(remote, '/api/catalog', token=remote_token)[1]['songs']) == 8
+                assert call(remote, '/api/song-sources')[0] == 401
+                assert call(remote, '/api/song-sources', token=remote_token)[0] == 404
                 assert call(host, state['inviteQr'])[1].startswith(b'\x89PNG\r\n\x1a\n')
                 assert call(guest, state['inviteQr'])[0] == 404
                 assert call(guest, '/api/catalog')[0] == 401
@@ -348,6 +356,52 @@ def run(binary, address):
                                 'songId': 'limit-25'}
                 assert call(remote, '/api/queue/add', over_session, remote_token) == (
                     429, {'code': 'session-request-limit', 'limit': 128})
+
+            library_dir = profile / 'library'
+            library_dir.mkdir()
+            worker_script = profile / 'mock_song_sources.py'
+            source_id = '1' * 32
+            song_id = '2' * 32
+            worker_script.write_text(
+                'import json, sys\n'
+                'req = json.loads(sys.argv[4])\n'
+                'action = req["action"]\n'
+                f'if action == "sources": print(json.dumps({{"sources": [{{"id": "{source_id}", "name": "Demo Repo"}}]}}))\n'
+                f'elif action == "search": print(json.dumps({{"total": 1, "results": [{{"id": "{song_id}", "name": "Artista - Tema Demo"}}]}}))\n'
+                'elif action == "install": print(json.dumps({"name": "Artista - Tema Demo"}))\n'
+                'elif action == "import": print(json.dumps({"name": "Carpeta Local"}))\n'
+                'else: print(json.dumps({"code": "invalid-source"}))\n',
+                encoding='utf-8',
+            )
+            with web(binary, profile, address, song_library=library_dir, song_worker=worker_script) as host:
+                initial = call(host, '/api/status')[1]
+                remote, remote_token = initial['hostMobileUrl'].split('/#')
+                guest, invite = initial['inviteUrl'].split('/#')
+                guest_token = call(guest, '/api/join', {'invite': invite})[1]['token']
+                mobile_html = call(remote, '/')[1].decode('utf-8')
+                assert 'id="song-sources"' in mobile_html
+                assert 'Añadir canciones a la biblioteca' in mobile_html
+                assert call(remote, '/api/song-sources')[0] == 401
+                assert call(remote, '/api/song-sources', token=guest_token)[0] == 401
+                assert call(guest, '/api/song-sources', token=guest_token)[0] == 403
+                listed = call(remote, '/api/song-sources', token=remote_token)
+                assert listed == (200, {'sources': [{'id': source_id, 'name': 'Demo Repo'}]})
+                search_body = {'action': 'search', 'source': source_id, 'q': 'demo'}
+                assert call(remote, '/api/song-sources', search_body, remote_token, Origin=guest)[0] == 403
+                searched = call(remote, '/api/song-sources', search_body, remote_token)
+                assert searched == (200, {'total': 1, 'results': [{'id': song_id, 'name': 'Artista - Tema Demo'}]})
+                installed = call(remote, '/api/song-sources',
+                                 {'action': 'install', 'source': source_id, 'song': song_id}, remote_token)
+                assert installed == (200, {'name': 'Artista - Tema Demo', 'catalogReloadPending': True})
+                remote_status = call(remote, '/api/status', token=remote_token)[1]
+                assert remote_status['catalogReloadPending'] is True
+                assert 'inviteUrl' not in remote_status and 'hostMobileUrl' not in remote_status
+                assert call(remote, '/api/song-sources', {'action': 'reload'}, remote_token) == (
+                    202, {'catalogReloadPending': True})
+                assert call(remote, '/api/song-sources', {'action': 'import'}, remote_token) == (
+                    403, {'code': 'wrong-role'})
+                assert call(host, '/api/song-sources', {'action': 'import'}) == (
+                    200, {'name': 'Carpeta Local', 'catalogReloadPending': True})
 
 
 if __name__ == '__main__':

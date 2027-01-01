@@ -180,6 +180,7 @@ async fn validate(State(site): State<Site>, request: Request, next: Next) -> Res
             | "/plus-jakarta-sans-700.woff2" => next.run(request).await,
             "/api/status"
             | "/api/catalog"
+            | "/api/song-sources"
             | "/api/session/navigate"
             | "/api/queue/start"
             | "/api/queue/add"
@@ -400,6 +401,9 @@ async fn get_api(State(site): State<Site>, request: Request) -> Response {
                 .unwrap_or_else(|| code(400, "invalid-search"));
         }
         let (status, mut data) = room.status(site.host && site.remote_token.is_none());
+        if status == 200 && site.host && site.remote_token.is_some() {
+            data["catalogReloadPending"] = serde_json::json!(room.catalog_reload_pending());
+        }
         if site.host
             && let Some(qr) = &site.qr
         {
@@ -621,7 +625,7 @@ fn approve_song_request(site: &Site, id: i64) -> Reply {
 }
 
 fn song_source_action(site: &Site, request: &SongSourceRequest) -> Reply {
-    if !site.host || site.remote_token.is_some() {
+    if !site.host || (site.remote_token.is_some() && matches!(request, SongSourceRequest::Import)) {
         return code(403, "wrong-role");
     }
     let Some(sources) = &site.song_sources else {

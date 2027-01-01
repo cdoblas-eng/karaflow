@@ -322,6 +322,10 @@ impl Room {
         });
     }
 
+    pub fn catalog_reload_pending(&self) -> bool {
+        self.catalog_reload.is_some()
+    }
+
     fn tick_catalog_reload(&mut self) {
         if self.catalog_reload.is_none() {
             return;
